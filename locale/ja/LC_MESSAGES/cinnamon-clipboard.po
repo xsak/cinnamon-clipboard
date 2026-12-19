@@ -444,6 +444,15 @@ msgstr "これらのアプリケーションでコピーした内容は記録さ
 msgid "To find an application's window class name, run \"xprop WM_CLASS\" in a terminal and click its window."
 msgstr "アプリケーションのウィンドウクラス名を調べるには、端末で「xprop WM_CLASS」を実行し、そのウィンドウをクリックしてください。"
 
+msgid "Terminal applications"
+msgstr "端末アプリケーション"
+
+msgid "Text and files are pasted into these applications with Ctrl+Shift+V. Enter window class names, separated by commas. For a different shortcut, add it after an equals sign, for example kitty=<Ctrl><Super>v."
+msgstr "これらのアプリケーションには、テキストとファイルを Ctrl+Shift+V で貼り付けます。ウィンドウクラス名をカンマ区切りで入力してください。別のショートカットを使う場合は、等号の後に追加します（例: kitty=<Ctrl><Super>v）。"
+
+msgid "Not a valid paste shortcut: %(entries)s"
+msgstr "無効な貼り付けショートカット: %(entries)s"
+
 msgid "Cinnamon Clipboard can ask GitHub at startup whether a newer version has been released. GitHub sees your IP address, but no clipboard content is ever sent. You can change this later in Preferences."
 msgstr "Cinnamon Clipboard は起動時に、新しいバージョンが公開されているかを GitHub に問い合わせることができます。GitHub には IP アドレスが伝わりますが、クリップボードの内容が送信されることはありません。この設定は後から「設定」で変更できます。"
 

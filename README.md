@@ -163,6 +163,8 @@ Text and image clipboard entries are stored in the application's local history d
 
 For files and folders, Cinnamon Clipboard stores their paths rather than copying the actual file contents into the history database.
 
+Copied files can also be pasted as text, for example into a terminal or a text editor: their paths are given on one line, separated by spaces and quoted for the shell where needed (`'/home/me/my file.txt' /home/me/notes.txt`).
+
 Moving or deleting a file after it has been copied may make the corresponding history entry unavailable. When this happens, Cinnamon Clipboard displays a notification instead of silently failing.
 
 File clipboard support uses X11 clipboard targets and has been tested with common Linux file managers. Compatibility may vary depending on the file manager and desktop session. Wayland compatibility for file clipboard operations is not guaranteed.
@@ -172,6 +174,18 @@ File clipboard support uses X11 clipboard targets and has been tested with commo
 The global keyboard shortcut can be configured from the application's preferences.
 
 Shortcut availability and behavior depend on the desktop environment and its existing global keybindings.
+
+### Pasting into terminals
+
+With **Paste automatically when selecting an item** turned on, the item is pasted with Ctrl+V, except in terminals, where text and files are pasted with Ctrl+Shift+V. Images always get Ctrl+V: terminals cannot paste images, but programs running in a terminal may read the image from the clipboard on Ctrl+V.
+
+The terminals are listed under **Preferences → System and Shortcut → Terminal applications** as window class names (find one with `xprop WM_CLASS` and a click on the window). The list comes pre-filled with common terminals, including GNOME Terminal, Konsole, Tilix, Alacritty, kitty, WezTerm, Ghostty, Rio, Warp and foot. A reverse-DNS class name such as WezTerm's `org.wezfurlong.wezterm` also matches its last part, `wezterm`. As long as the list is left unchanged, terminals added to it in later versions apply automatically.
+
+If a terminal pastes with another shortcut, add it after an equals sign, in the same format as the global shortcut. For example, kitty with `kitty_mod ctrl+super` in `kitty.conf` pastes with Ctrl+Super+V:
+
+```text
+alacritty, kitty=<Ctrl><Super>v, xterm=<Shift>Insert
+```
 
 ## Data and privacy
 

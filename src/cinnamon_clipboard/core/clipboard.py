@@ -27,31 +27,11 @@ from .database import (
     restrict_private_files,
 )
 from .settings import SettingsManager
+from .terminals import find_paste_shortcut, window_class_names
 from .x11_file_clipboard import X11FileClipboard
 
 logger = logging.getLogger(__name__)
 
-TERMINAL_WM_CLASSES = {
-    "gnome-terminal",
-    "gnome-terminal-server",
-    "xfce4-terminal",
-    "mate-terminal",
-    "konsole",
-    "kitty",
-    "alacritty",
-    "terminator",
-    "tilix",
-    "xterm",
-    "uxterm",
-    "lxterminal",
-    "qterminal",
-    "sakura",
-    "guake",
-    "yakuake",
-    "wezterm",
-    "foot",
-    "ghostty",
-}
 # Images are written to a temporary file with this prefix in the media
 # directory, then renamed; a file left behind by a crash is removed at startup.
 UNFINISHED_IMAGE_PREFIX = ".saving-"
@@ -806,7 +786,10 @@ class ClipboardManager:
 
 
     def _get_wm_class_names(self, win):
-        """Return the lower-case WM_CLASS names of win and its parents up to the top-level window."""
+        """Return the WM_CLASS names of win and its parents up to the top-level window.
+
+        Names are lower-case, and dotted names also give their last part (see window_class_names).
+        """
         names = set()
         visited = set()
         while win and not isinstance(win, int) and win.id not in visited:
@@ -814,7 +797,7 @@ class ClipboardManager:
             try:
                 wm_class = win.get_wm_class()
                 if wm_class:
-                    names.update(name.lower() for name in wm_class if name)
+                    names.update(window_class_names(name for name in wm_class if name))
                 tree = win.query_tree()
                 if not tree or tree.parent == tree.root or tree.parent == win:
                     break
@@ -823,13 +806,43 @@ class ClipboardManager:
                 break
         return names
 
-    def _is_focused_window_terminal(self, disp):
-        """Return True if the currently focused X11 window belongs to a terminal emulator."""
+    def _paste_shortcut(self, disp, item_type):
+        """Return the shortcut that pastes item_type into the focused window.
+
+        Terminals paste text with their own shortcut (Ctrl+Shift+V unless set
+        otherwise in the "terminal_apps" setting), and copied files as their
+        paths. Images always get Ctrl+V: terminals cannot paste them, but
+        programs running in a terminal may read the image from the clipboard
+        on Ctrl+V.
+        """
+        if item_type not in ("text", "files"):
+            return "<Ctrl>v"
         try:
-            focus = disp.get_input_focus().focus
+            names = self._get_wm_class_names(disp.get_input_focus().focus)
         except Exception:
-            return False
-        return bool(self._get_wm_class_names(focus) & TERMINAL_WM_CLASSES)
+            return "<Ctrl>v"
+        entries = self.settings.get("terminal_apps") or []
+        return find_paste_shortcut(names, entries) or "<Ctrl>v"
+
+    @staticmethod
+    def _shortcut_keycodes(disp, shortcut):
+        """Return the keycodes to press for a GTK accelerator, modifiers first, or None."""
+        keyval, mods = Gtk.accelerator_parse(shortcut)
+        if not keyval:
+            return None
+        keysyms = []
+        if mods & Gdk.ModifierType.CONTROL_MASK:
+            keysyms.append(XK.XK_Control_L)
+        if mods & Gdk.ModifierType.SHIFT_MASK:
+            keysyms.append(XK.XK_Shift_L)
+        if mods & Gdk.ModifierType.MOD1_MASK:
+            keysyms.append(XK.XK_Alt_L)
+        if mods & (Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.MOD4_MASK):
+            keysyms.append(XK.XK_Super_L)
+        # GDK key values are X keysyms.
+        keysyms.append(keyval)
+        keycodes = [disp.keysym_to_keycode(keysym) for keysym in keysyms]
+        return keycodes if all(keycodes) else None
 
     def _is_from_ignored_app(self):
         """Return True if the new clipboard content comes from an application on the ignore list.
@@ -877,7 +890,7 @@ class ClipboardManager:
             return None
 
     def paste_to_active_window(self, item_type=None, target_xid=None):
-        """Simulate paste shortcut (Ctrl+V or Ctrl+Shift+V for terminals) into the target X11 window.
+        """Simulate the paste shortcut (see _paste_shortcut) in the target X11 window.
 
         target_xid is the top-level window that had focus when the quick menu opened. The paste
         is only sent once that window has focus again; otherwise it is cancelled and the item
@@ -928,27 +941,20 @@ class ClipboardManager:
                         )
                     return False
 
-                ctrl_kc = disp.keysym_to_keycode(XK.XK_Control_L)
-                shift_kc = disp.keysym_to_keycode(XK.XK_Shift_L)
-                v_kc = disp.keysym_to_keycode(XK.XK_v)
-
-                if not ctrl_kc or not v_kc:
+                shortcut = self._paste_shortcut(disp, item_type)
+                keycodes = self._shortcut_keycodes(disp, shortcut)
+                if keycodes is None:
+                    logger.warning(
+                        "Cannot type the paste shortcut %r; using Ctrl+V", shortcut
+                    )
+                    keycodes = self._shortcut_keycodes(disp, "<Ctrl>v")
+                if keycodes is None:
                     return False
 
-                use_shift = (
-                    item_type == "text"
-                    and bool(shift_kc)
-                    and self._is_focused_window_terminal(disp)
-                )
-
-                xtest.fake_input(disp, X.KeyPress, ctrl_kc)
-                if use_shift:
-                    xtest.fake_input(disp, X.KeyPress, shift_kc)
-                xtest.fake_input(disp, X.KeyPress, v_kc)
-                xtest.fake_input(disp, X.KeyRelease, v_kc)
-                if use_shift:
-                    xtest.fake_input(disp, X.KeyRelease, shift_kc)
-                xtest.fake_input(disp, X.KeyRelease, ctrl_kc)
+                for keycode in keycodes:
+                    xtest.fake_input(disp, X.KeyPress, keycode)
+                for keycode in reversed(keycodes):
+                    xtest.fake_input(disp, X.KeyRelease, keycode)
                 disp.flush()
             except Exception as e:
                 logger.error("Failed to simulate paste: %s", e)

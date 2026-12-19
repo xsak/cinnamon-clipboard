@@ -2,6 +2,7 @@
 
 import os
 import select
+import shlex
 import sys
 import time
 from pathlib import Path
@@ -51,6 +52,13 @@ class X11FileClipboard:
         )
         self.uri_list = self.display.intern_atom("text/uri-list")
 
+        # Plain-text forms, for terminals and text editors.
+        self.text_targets = [
+            self.display.intern_atom("UTF8_STRING"),
+            self.display.intern_atom("text/plain;charset=utf-8"),
+            self.display.intern_atom("text/plain"),
+        ]
+
         self._paths = []
         self._timestamp = 0
 
@@ -80,11 +88,20 @@ class X11FileClipboard:
             "\r\n".join(uris) + "\r\n"
         ).encode("utf-8")
 
-        return {
+        # The paths on one line, quoted for a shell where needed, so pasting
+        # them into a terminal never runs a command.
+        text_payload = " ".join(
+            shlex.quote(os.path.abspath(path)) for path in self._paths
+        ).encode("utf-8")
+
+        payloads = {
             self.mate_files: copied_files_payload,
             self.gnome_files: copied_files_payload,
             self.uri_list: uri_list_payload,
         }
+        for target in self.text_targets:
+            payloads[target] = text_payload
+        return payloads
 
     def _supported_targets(self):
         """Return the targets supported by this clipboard owner."""
@@ -95,6 +112,7 @@ class X11FileClipboard:
             self.mate_files,
             self.gnome_files,
             self.uri_list,
+            *self.text_targets,
         ]
 
     def _get_server_timestamp(self, timeout=0.5):

@@ -97,6 +97,24 @@ class TestSettingsPrivacy(unittest.TestCase):
         settings = SettingsManager()
         self.assertTrue(settings.config_was_reset)
 
+    def test_terminal_apps_default_includes_common_terminals(self):
+        terminals = SettingsManager().get("terminal_apps")
+        for name in ("gnome-terminal-server", "kitty", "wezterm", "ghostty", "alacritty", "rio", "warp"):
+            self.assertIn(name, terminals)
+
+    def test_invalid_terminal_apps_falls_back_to_default_without_reset(self):
+        config_dir = self.home / ".config" / "cinnamon-clipboard"
+        config_dir.mkdir(parents=True)
+        (config_dir / "config.json").write_text(
+            '{"terminal_apps": "kitty", "max_history": 25}'
+        )
+        settings = SettingsManager()
+        self.assertFalse(settings.config_was_reset)
+        self.assertEqual(
+            settings.get("terminal_apps"), SettingsManager.DEFAULTS["terminal_apps"]
+        )
+        self.assertEqual(settings.get("max_history"), 25)
+
     def test_parse_app_list(self):
         self.assertEqual(
             SettingsManager.parse_app_list(" KeePassXC, bitwarden,,keepassxc , "),

@@ -9,6 +9,7 @@ from gi.repository import Gtk, Gdk
 logger = logging.getLogger(__name__)
 
 from ..core.settings import MENU_WIDTHS
+from ..core.terminals import DEFAULT_TERMINAL_APPS, parse_terminal_apps
 from ..i18n import _
 from ..update_checker import check_for_updates
 from ..installation import PACKAGE_MANAGED
@@ -50,6 +51,7 @@ class PreferencesWindow(Gtk.Window):
             "shortcut": self.settings.get("shortcut"),
             "check_updates": self.settings.get("check_updates"),
             "ignored_apps": list(self.settings.get("ignored_apps") or []),
+            "terminal_apps": list(self.settings.get("terminal_apps") or []),
             "menu_width": self.settings.get("menu_width"),
         }
         self._initial_enable_history = self.temp_settings["enable_history"]
@@ -390,6 +392,33 @@ class PreferencesWindow(Gtk.Window):
             self.switch_paste_select,
         )
 
+        # Terminals and the shortcut each one pastes with
+        self.entry_terminal_apps = Gtk.Entry()
+        self.entry_terminal_apps.set_hexpand(True)
+        self.entry_terminal_apps.set_text(", ".join(self.temp_settings["terminal_apps"]))
+        self.entry_terminal_apps.set_placeholder_text("alacritty, kitty=<Ctrl><Super>v")
+        self.entry_terminal_apps.connect("changed", self._on_terminal_apps_changed)
+        self.terminal_apps_invalid = False
+        terminal_row = self._create_settings_row(
+            _("Terminal applications"),
+            _(
+                "Text and files are pasted into these applications with "
+                "Ctrl+Shift+V. Enter window class names, separated by commas. "
+                "For a different shortcut, add it after an equals sign, "
+                "for example kitty=<Ctrl><Super>v."
+            ),
+            tooltip=_(
+                "To find an application's window class name, run "
+                "\"xprop WM_CLASS\" in a terminal and click its window."
+            ),
+        )
+        terminal_row.set_activatable(False)
+        # Put the entry under the subtitle, inside the same box.
+        self.entry_terminal_apps.set_margin_top(6)
+        terminal_row.subtitle_label.get_parent().pack_start(
+            self.entry_terminal_apps, False, False, 0
+        )
+
         self.combo_menu_width = Gtk.ComboBoxText()
         self.combo_menu_width.set_halign(Gtk.Align.END)
         self.combo_menu_width.set_valign(Gtk.Align.CENTER)
@@ -412,6 +441,7 @@ class PreferencesWindow(Gtk.Window):
             shortcut_row,
             focus_row,
             paste_row,
+            terminal_row,
             width_row,
         )
         system_list.connect("row-activated", self._on_system_row_activated)
@@ -508,6 +538,7 @@ class PreferencesWindow(Gtk.Window):
         btn_save.get_style_context().add_class("suggested-action")
         btn_save.connect("clicked", self._on_save_clicked)
         bottom_box.pack_start(btn_save, False, False, 0)
+        self.btn_save = btn_save
 
         main_box.pack_start(bottom_box, False, False, 0)
 
@@ -593,7 +624,7 @@ class PreferencesWindow(Gtk.Window):
             self.switch_paste_select.set_active(
                 not self.switch_paste_select.get_active()
             )
-        elif list_box.get_row_at_index(4) == row:
+        elif list_box.get_row_at_index(5) == row:
             self.combo_menu_width.popup()
 
     def _on_updates_row_activated(self, list_box, row):
@@ -604,6 +635,23 @@ class PreferencesWindow(Gtk.Window):
                 )
         elif list_box.get_row_at_index(1) == row:
             self.btn_check_updates.clicked()
+
+    def _on_terminal_apps_changed(self, entry):
+        """Keep the terminal list, or block saving while a paste shortcut is not valid."""
+        entries, invalid = parse_terminal_apps(entry.get_text())
+        self.terminal_apps_invalid = bool(invalid)
+        style = entry.get_style_context()
+        if invalid:
+            style.add_class("error")
+            entry.set_tooltip_text(
+                _("Not a valid paste shortcut: %(entries)s")
+                % {"entries": ", ".join(invalid)}
+            )
+        else:
+            style.remove_class("error")
+            entry.set_tooltip_text(None)
+            self._set_temp("terminal_apps", entries)
+        self.btn_save.set_sensitive(not invalid)
 
     def _set_temp(self, key, value):
         self.temp_settings[key] = value
@@ -852,6 +900,9 @@ class PreferencesWindow(Gtk.Window):
 
 
     def _on_save_clicked(self, btn):
+        if self.terminal_apps_invalid:
+            return
+
         # Keep a pause made from another window while this one was open,
         # unless the switch was changed here.
         if self.temp_settings["enable_history"] == self._initial_enable_history:
@@ -889,6 +940,10 @@ class PreferencesWindow(Gtk.Window):
                 return
 
         self.settings.settings.update(self.temp_settings)
+        # An unchanged terminal list is not stored, so terminals added to the
+        # default list in later versions still apply.
+        if self.temp_settings["terminal_apps"] == DEFAULT_TERMINAL_APPS:
+            self.settings.settings.pop("terminal_apps", None)
         if not self.settings.save():
             self.settings.settings.clear()
             self.settings.settings.update(old_settings)

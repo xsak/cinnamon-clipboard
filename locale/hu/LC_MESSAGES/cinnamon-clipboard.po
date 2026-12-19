@@ -445,6 +445,15 @@ msgstr "Az ezekben az alkalmazásokban másolt tartalmat a program soha nem rög
 msgid "To find an application's window class name, run \"xprop WM_CLASS\" in a terminal and click its window."
 msgstr "Egy alkalmazás ablakosztályának nevét úgy tudhatja meg, hogy egy terminálban futtatja az „xprop WM_CLASS” parancsot, majd az alkalmazás ablakára kattint."
 
+msgid "Terminal applications"
+msgstr "Terminálalkalmazások"
+
+msgid "Text and files are pasted into these applications with Ctrl+Shift+V. Enter window class names, separated by commas. For a different shortcut, add it after an equals sign, for example kitty=<Ctrl><Super>v."
+msgstr "Ezekbe az alkalmazásokba a szöveget és a fájlokat Ctrl+Shift+V billentyűkkel illeszti be a program. Adja meg az ablakosztályok nevét vesszővel elválasztva. Más billentyűparancshoz írja azt egyenlőségjel után, például kitty=<Ctrl><Super>v."
+
+msgid "Not a valid paste shortcut: %(entries)s"
+msgstr "Érvénytelen beillesztési billentyűparancs: %(entries)s"
+
 msgid "Cinnamon Clipboard can ask GitHub at startup whether a newer version has been released. GitHub sees your IP address, but no clipboard content is ever sent. You can change this later in Preferences."
 msgstr "A Cinnamon Clipboard indításkor megkérdezheti a GitHubtól, hogy megjelent-e újabb verzió. A GitHub látja az IP-címét, de vágólaptartalmat a program soha nem küld el. Ezt később a Beállításokban módosíthatja."
 

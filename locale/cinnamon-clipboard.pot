@@ -413,6 +413,15 @@ msgstr ""
 msgid "To find an application's window class name, run \"xprop WM_CLASS\" in a terminal and click its window."
 msgstr ""
 
+msgid "Terminal applications"
+msgstr ""
+
+msgid "Text and files are pasted into these applications with Ctrl+Shift+V. Enter window class names, separated by commas. For a different shortcut, add it after an equals sign, for example kitty=<Ctrl><Super>v."
+msgstr ""
+
+msgid "Not a valid paste shortcut: %(entries)s"
+msgstr ""
+
 msgid "Cinnamon Clipboard can ask GitHub at startup whether a newer version has been released. GitHub sees your IP address, but no clipboard content is ever sent. You can change this later in Preferences."
 msgstr ""
 

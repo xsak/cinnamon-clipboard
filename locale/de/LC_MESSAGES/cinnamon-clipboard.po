@@ -462,6 +462,15 @@ msgstr "Kopien aus diesen Anwendungen werden nie aufgezeichnet. Geben Sie Fenste
 msgid "To find an application's window class name, run \"xprop WM_CLASS\" in a terminal and click its window."
 msgstr "Um den Fensterklassennamen einer Anwendung zu ermitteln, führen Sie „xprop WM_CLASS“ in einem Terminal aus und klicken Sie auf ihr Fenster."
 
+msgid "Terminal applications"
+msgstr "Terminalanwendungen"
+
+msgid "Text and files are pasted into these applications with Ctrl+Shift+V. Enter window class names, separated by commas. For a different shortcut, add it after an equals sign, for example kitty=<Ctrl><Super>v."
+msgstr "Text und Dateien werden in diese Anwendungen mit Strg+Umschalt+V eingefügt. Geben Sie Fensterklassennamen durch Kommas getrennt ein. Für ein anderes Tastenkürzel fügen Sie es nach einem Gleichheitszeichen hinzu, zum Beispiel kitty=<Ctrl><Super>v."
+
+msgid "Not a valid paste shortcut: %(entries)s"
+msgstr "Kein gültiges Tastenkürzel zum Einfügen: %(entries)s"
+
 msgid "Cinnamon Clipboard can ask GitHub at startup whether a newer version has been released. GitHub sees your IP address, but no clipboard content is ever sent. You can change this later in Preferences."
 msgstr "Cinnamon Clipboard kann beim Start bei GitHub nachfragen, ob eine neuere Version veröffentlicht wurde. GitHub sieht dabei Ihre IP-Adresse, aber es werden niemals Inhalte der Zwischenablage gesendet. Sie können dies später in den Einstellungen ändern."
 

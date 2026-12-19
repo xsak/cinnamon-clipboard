@@ -4,6 +4,8 @@
 
 ### Added
 - Preferences → System and Shortcut has a "Tray menu width" setting: Normal (340 px, as before), Wide (440 px) or Extra wide (560 px). An invalid width in `config.json` falls back to Normal without resetting the other settings.
+- Preferences → System and Shortcut has a "Terminal applications" list: text and files pasted into these applications use Ctrl+Shift+V, or a shortcut set per application (for example `kitty=<Ctrl><Super>v`). An invalid shortcut is marked and blocks saving. The default list includes Rio and Warp, and an unchanged list is not stored, so terminals added to the defaults later still apply.
+- Copied files can be pasted as text: their paths, on one line and quoted for the shell where needed.
 - Size limits: texts over 1,000,000 characters and images over 40 million pixels (an 8K image is 33 million) are not recorded, and a notification says so. The limits can be changed with `max_text_length` and `max_image_pixels` in `config.json`.
 
 ### Changed
@@ -13,6 +15,8 @@
 ### Fixed
 - Long lines in quick menu previews are no longer broken in the middle of words.
 - The quick menu is centred on the panel icon using its real width.
+- Automatic paste into WezTerm sent Ctrl+V, which a terminal inserts as a control character: its window class `org.wezfurlong.wezterm` was not recognised. Dotted class names now also match their last part, in the terminal and ignored-application lists.
+- Automatic paste of copied files into a terminal sent Ctrl+V and pasted nothing; it now uses the terminal's shortcut and pastes the paths.
 - A copied image could appear twice in the history when the clipboard also offered a text form of it. Reported, with a regression test, by Pablo (Vaider13).
 - Expanding a very long text item no longer freezes the app: the expanded view shows the first 5,000 characters (1,000,000 characters froze it for minutes), followed by how many more are not shown, with digits grouped the way the desktop language does. Pasting the item still uses the full text.
 - Copying a large image no longer freezes the app while it is saved: the PNG file is written in the background (a 30-megapixel photo took about 4.5 seconds). If saving fails, the item is removed and a notification says so.

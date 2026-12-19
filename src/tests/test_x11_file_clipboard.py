@@ -125,3 +125,28 @@ class TestX11FileClipboardTimestamp(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFileClipboardText(unittest.TestCase):
+    def make_clipboard(self, paths):
+        clipboard = X11FileClipboard.__new__(X11FileClipboard)
+        clipboard.mate_files, clipboard.gnome_files, clipboard.uri_list = 1, 2, 3
+        clipboard.text_targets = [4, 5, 6]
+        clipboard._paths = paths
+        return clipboard
+
+    def test_paths_are_offered_as_quoted_text_on_one_line(self):
+        clipboard = self.make_clipboard(["/tmp/file one.txt", "/tmp/plain.txt", "/tmp/it's"])
+
+        payloads = clipboard._build_payloads()
+
+        expected = b"'/tmp/file one.txt' /tmp/plain.txt '/tmp/it'\"'\"'s'"
+        for target in clipboard.text_targets:
+            self.assertEqual(payloads[target], expected)
+        self.assertNotIn(b"\n", expected)
+
+    def test_text_targets_are_advertised(self):
+        clipboard = self.make_clipboard([])
+        clipboard.targets, clipboard.multiple, clipboard.timestamp = 7, 8, 9
+
+        self.assertTrue(set(clipboard.text_targets) <= set(clipboard._supported_targets()))

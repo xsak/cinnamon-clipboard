@@ -6,6 +6,7 @@ import stat
 from pathlib import Path
 
 from .database import ensure_private_dir
+from .terminals import DEFAULT_TERMINAL_APPS
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,9 @@ class SettingsManager:
         "menu_width": MENU_WIDTHS[0],
         # WM_CLASS names of applications whose copies are never recorded.
         "ignored_apps": ["keepassxc", "keepass2", "bitwarden", "1password", "enpass", "seahorse"],
+        # Window class names of terminals, each optionally with "=<paste shortcut>"
+        # (see terminals.py). Text pasted into them uses Ctrl+Shift+V by default.
+        "terminal_apps": list(DEFAULT_TERMINAL_APPS),
         # Larger copies are not recorded. Not shown in Preferences; set them in config.json.
         "max_text_length": 1_000_000,  # characters
         "max_image_pixels": 40_000_000,  # width x height; an 8K image is 33 million
@@ -76,6 +80,13 @@ class SettingsManager:
             ):
                 logger.warning("Ignoring invalid menu_width: %r", data["menu_width"])
                 del data["menu_width"]
+
+            if "terminal_apps" in data and not (
+                isinstance(data["terminal_apps"], list)
+                and all(isinstance(entry, str) for entry in data["terminal_apps"])
+            ):
+                logger.warning("Ignoring invalid terminal_apps: %r", data["terminal_apps"])
+                del data["terminal_apps"]
 
             for key in ("max_text_length", "max_image_pixels"):
                 if key in data and (

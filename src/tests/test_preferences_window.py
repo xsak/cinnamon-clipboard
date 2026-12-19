@@ -11,6 +11,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gtk, Gdk
 
 from cinnamon_clipboard.i18n import _
+from cinnamon_clipboard.core.terminals import DEFAULT_TERMINAL_APPS
 from cinnamon_clipboard.installation import PACKAGE_MANAGED
 from cinnamon_clipboard.ui.preferences_window import PreferencesWindow
 
@@ -208,6 +209,46 @@ class TestPreferencesWindow(unittest.TestCase):
         self.assertEqual(self.settings.save_calls, 1)
 
         self.clipboard.apply_max_history.assert_called_once_with(100)
+
+    def test_terminal_apps_entry_shows_saved_list(self):
+        self.settings.settings["terminal_apps"] = ["alacritty", "kitty=<Ctrl><Super>v"]
+        window = PreferencesWindow(self.settings, self.clipboard, self.shortcut_callback)
+        self.addCleanup(window.destroy)
+
+        self.assertEqual(
+            window.entry_terminal_apps.get_text(), "alacritty, kitty=<Ctrl><Super>v"
+        )
+
+    def test_valid_terminal_apps_are_saved(self):
+        self.window.entry_terminal_apps.set_text("Alacritty, kitty=<Ctrl><Super>v")
+
+        self.window._on_save_clicked(None)
+
+        self.assertEqual(
+            self.settings.get("terminal_apps"), ["alacritty", "kitty=<Ctrl><Super>v"]
+        )
+
+    def test_unchanged_default_terminal_list_is_not_stored(self):
+        self.window.entry_terminal_apps.set_text(", ".join(DEFAULT_TERMINAL_APPS))
+
+        self.window._on_save_clicked(None)
+
+        self.assertNotIn("terminal_apps", self.settings.settings)
+
+    def test_invalid_paste_shortcut_blocks_saving(self):
+        entry = self.window.entry_terminal_apps
+        entry.set_text("alacritty, kitty=<Ctrl>")
+
+        self.assertTrue(entry.get_style_context().has_class("error"))
+        self.assertIn("kitty=<Ctrl>", entry.get_tooltip_text())
+        self.assertFalse(self.window.btn_save.get_sensitive())
+
+        self.window._on_save_clicked(None)
+        self.assertEqual(self.settings.save_calls, 0)
+
+        entry.set_text("alacritty, kitty=<Ctrl><Super>v")
+        self.assertFalse(entry.get_style_context().has_class("error"))
+        self.assertTrue(self.window.btn_save.get_sensitive())
 
     def test_clear_history_does_nothing_when_cancelled(self):
         self.clipboard.clear_history = Mock()
