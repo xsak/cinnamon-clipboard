@@ -322,49 +322,14 @@ class ClipboardManager:
 
                     return False
 
-        # Images.
+        # Images. When the clipboard holds an image, its text form (if any) is
+        # never recorded: otherwise a repeated notification for the same image
+        # records the text, and the next one records the image a second time.
         if self.settings.get("save_images"):
             pixbuf = self.clipboard.wait_for_image()
             if pixbuf:
-                image_bytes = pixbuf.get_pixels()
-                img_hash = hashlib.sha256(image_bytes).hexdigest()
-                w, h = pixbuf.get_width(), pixbuf.get_height()
-
-                signature = ("image", w, h, img_hash)
-
-                if signature != self._last_content_signature:
-                    self._last_content_signature = signature
-                    self.change_count += 1
-
-                    scaled_pixbuf = self._scale_pixbuf(pixbuf, target_size=140)
-
-                    item = {
-                        "type": "image",
-                        "preview": _("Image (%(width)d×%(height)d px)") % {
-                            "width": w,
-                            "height": h,
-                        },
-                        "pixbuf": scaled_pixbuf,
-                        "pinned": False,
-                    }
-
-                    if self.history_mode == "persistent":
-                        saved_file_path = (
-                            self.data_media_dir / f"{w}x{h}_{img_hash}.png"
-                        )
-                        if not saved_file_path.exists():
-                            pixbuf.savev(str(saved_file_path), "png", [], [])
-                            os.chmod(saved_file_path, PRIVATE_FILE_MODE)
-
-                        item["data"] = str(saved_file_path)
-                        item["data_path"] = str(saved_file_path)
-                    else:
-                        # Keep the original image in RAM; do not write it to disk.
-                        item["data"] = f"memory:{w}x{h}:{img_hash}"
-                        item["pixbuf_original"] = pixbuf
-
-                    self._add_to_history(item)
-                    return False
+                self._process_image(pixbuf)
+                return False
 
         # Plain text.
         text = self.clipboard.wait_for_text()
@@ -382,9 +347,51 @@ class ClipboardManager:
                     "pinned": False,
                 }
                 self._add_to_history(item)
-                return False
 
         return False
+
+    def _process_image(self, pixbuf):
+        """Record a clipboard image unless it is the last recorded item."""
+        w, h = pixbuf.get_width(), pixbuf.get_height()
+
+        image_bytes = pixbuf.get_pixels()
+        img_hash = hashlib.sha256(image_bytes).hexdigest()
+
+        signature = ("image", w, h, img_hash)
+        if signature == self._last_content_signature:
+            return
+
+        self._last_content_signature = signature
+        self.change_count += 1
+
+        scaled_pixbuf = self._scale_pixbuf(pixbuf, target_size=140)
+
+        item = {
+            "type": "image",
+            "preview": _("Image (%(width)d×%(height)d px)") % {
+                "width": w,
+                "height": h,
+            },
+            "pixbuf": scaled_pixbuf,
+            "pinned": False,
+        }
+
+        if self.history_mode == "persistent":
+            saved_file_path = (
+                self.data_media_dir / f"{w}x{h}_{img_hash}.png"
+            )
+            if not saved_file_path.exists():
+                pixbuf.savev(str(saved_file_path), "png", [], [])
+                os.chmod(saved_file_path, PRIVATE_FILE_MODE)
+
+            item["data"] = str(saved_file_path)
+            item["data_path"] = str(saved_file_path)
+        else:
+            # Keep the original image in RAM; do not write it to disk.
+            item["data"] = f"memory:{w}x{h}:{img_hash}"
+            item["pixbuf_original"] = pixbuf
+
+        self._add_to_history(item)
 
     def _show_notification(self, title, message):
         """Show a desktop notification using the standard D-Bus notification service."""

@@ -12,6 +12,7 @@
 ### Fixed
 - Long lines in quick menu previews are no longer broken in the middle of words.
 - The quick menu is centred on the panel icon using its real width.
+- A copied image could appear twice in the history when the clipboard also offered a text form of it. Reported, with a regression test, by Pablo (Vaider13).
 
 ## [1.3.4] - 2026-11-03
 
