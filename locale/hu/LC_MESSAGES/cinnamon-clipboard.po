@@ -86,6 +86,9 @@ msgstr "A másolt szöveg túl nagy ahhoz, hogy az előzményekbe kerüljön."
 msgid "The copied image is too large to save in the history."
 msgstr "A másolt kép túl nagy ahhoz, hogy az előzményekbe kerüljön."
 
+msgid "The image could not be saved."
+msgstr "A képet nem sikerült menteni."
+
 msgid "(%(count)s more characters not shown)"
 msgstr "(további %(count)s karakter nem látható)"
 

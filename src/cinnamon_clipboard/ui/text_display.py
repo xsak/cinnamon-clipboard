@@ -3,10 +3,11 @@
 from ..i18n import _
 
 # An expanded text item shows at most this many characters. GTK lays out a
-# label's whole text on the main thread: 300,000 characters still take
-# milliseconds, but 1,000,000 froze the app for minutes. Pasting the item
-# always uses the full text.
-EXPANDED_TEXT_MAX_CHARS = 20_000
+# label's whole text on the main thread: in the quick menu that costs about
+# 40 ms per 1,000 characters, and 1,000,000 characters froze the app for
+# minutes. 5,000 characters (over 100 lines) take about 0.2 s. Pasting the
+# item always uses the full text.
+EXPANDED_TEXT_MAX_CHARS = 5_000
 
 
 def expanded_text(full_text: str) -> str:
@@ -18,5 +19,6 @@ def expanded_text(full_text: str) -> str:
     return (
         full_text[:EXPANDED_TEXT_MAX_CHARS].rstrip()
         + "…\n\n"
-        + _("(%(count)s more characters not shown)") % {"count": f"{hidden:,}"}
+        # ":n" groups digits the way the desktop language does (980,000 or 980.000).
+        + _("(%(count)s more characters not shown)") % {"count": f"{hidden:n}"}
     )

@@ -87,6 +87,9 @@ msgstr "コピーしたテキストが大きすぎるため、履歴に保存で
 msgid "The copied image is too large to save in the history."
 msgstr "コピーした画像が大きすぎるため、履歴に保存できません。"
 
+msgid "The image could not be saved."
+msgstr "画像を保存できませんでした。"
+
 msgid "(%(count)s more characters not shown)"
 msgstr "(残り %(count)s 文字は表示されていません)"
 

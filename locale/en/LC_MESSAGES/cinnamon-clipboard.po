@@ -89,6 +89,9 @@ msgstr "The copied text is too large to save in the history."
 msgid "The copied image is too large to save in the history."
 msgstr "The copied image is too large to save in the history."
 
+msgid "The image could not be saved."
+msgstr "The image could not be saved."
+
 msgid "(%(count)s more characters not shown)"
 msgstr "(%(count)s more characters not shown)"
 

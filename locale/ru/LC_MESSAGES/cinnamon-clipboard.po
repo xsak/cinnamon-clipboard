@@ -90,6 +90,9 @@ msgstr "Скопированный текст слишком велик для �
 msgid "The copied image is too large to save in the history."
 msgstr "Скопированное изображение слишком велико для сохранения в истории."
 
+msgid "The image could not be saved."
+msgstr "Не удалось сохранить изображение."
+
 msgid "(%(count)s more characters not shown)"
 msgstr "(ещё %(count)s символов не показано)"
 

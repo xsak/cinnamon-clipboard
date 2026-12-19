@@ -80,6 +80,9 @@ msgstr ""
 msgid "The copied image is too large to save in the history."
 msgstr ""
 
+msgid "The image could not be saved."
+msgstr ""
+
 msgid "(%(count)s more characters not shown)"
 msgstr ""
 

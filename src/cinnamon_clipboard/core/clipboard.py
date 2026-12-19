@@ -3,6 +3,8 @@ import logging
 import gi
 import shutil
 import os
+import tempfile
+import threading
 
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -50,6 +52,10 @@ TERMINAL_WM_CLASSES = {
     "foot",
     "ghostty",
 }
+# Images are written to a temporary file with this prefix in the media
+# directory, then renamed; a file left behind by a crash is removed at startup.
+UNFINISHED_IMAGE_PREFIX = ".saving-"
+
 
 
 class ClipboardManager:
@@ -129,6 +135,9 @@ class ClipboardManager:
         # Subscribers to notify interface changes in real time.
         self._on_history_changed_callbacks = []
 
+        # Image files being written in the background.
+        self._pending_image_saves = set()
+
         # Temporary item IDs are negative to avoid collisions with SQLite IDs.
         self._next_temp_id = -1
 
@@ -148,6 +157,7 @@ class ClipboardManager:
             ensure_private_dir(self.data_media_dir)
             # Images saved by older versions may still be group/world readable.
             restrict_private_files(self.data_media_dir)
+            self._remove_unfinished_image_saves()
             self.db = HistoryDatabase()
             self.history = self._load_history_from_db()
         else:
@@ -404,21 +414,92 @@ class ClipboardManager:
         }
 
         if self.history_mode == "persistent":
-            saved_file_path = (
+            saved_file_path = str(
                 self.data_media_dir / f"{w}x{h}_{img_hash}.png"
             )
-            if not saved_file_path.exists():
-                pixbuf.savev(str(saved_file_path), "png", [], [])
-                os.chmod(saved_file_path, PRIVATE_FILE_MODE)
+            item["data"] = saved_file_path
+            item["data_path"] = saved_file_path
 
-            item["data"] = str(saved_file_path)
-            item["data_path"] = str(saved_file_path)
+            if saved_file_path in self._pending_image_saves or not os.path.exists(saved_file_path):
+                # Writing a large PNG takes seconds, so it happens in the background.
+                # Until it is done the item is copied from the image in memory.
+                item["pixbuf_original"] = pixbuf
+                if saved_file_path not in self._pending_image_saves:
+                    self._pending_image_saves.add(saved_file_path)
+                    self._start_image_save(pixbuf, saved_file_path)
         else:
             # Keep the original image in RAM; do not write it to disk.
             item["data"] = f"memory:{w}x{h}:{img_hash}"
             item["pixbuf_original"] = pixbuf
 
         self._add_to_history(item)
+
+    def _start_image_save(self, pixbuf, path):
+        """Write the image to path in a background thread.
+
+        Not a daemon thread, so an image being written when the app quits is finished.
+        """
+        threading.Thread(
+            target=self._save_image_worker,
+            args=(pixbuf, path),
+            name="image-save",
+        ).start()
+
+    def _save_image_worker(self, pixbuf, path):
+        """Background thread: write the PNG to a private temporary file, then rename it."""
+        error = None
+        fd, temp_path = tempfile.mkstemp(
+            prefix=UNFINISHED_IMAGE_PREFIX,
+            suffix=".png",
+            dir=os.path.dirname(path),
+        )
+        os.close(fd)
+        try:
+            pixbuf.savev(temp_path, "png", [], [])
+            os.chmod(temp_path, PRIVATE_FILE_MODE)
+            os.replace(temp_path, path)
+        except Exception as e:  # noqa: BLE001 - any failure must reach _on_image_saved
+            error = e
+            try:
+                os.unlink(temp_path)
+            except OSError:
+                pass
+        GLib.idle_add(self._on_image_saved, path, error)
+
+    def _on_image_saved(self, path, error):
+        """Main thread: finish a background image save."""
+        self._pending_image_saves.discard(path)
+        items = [item for item in self.history if item.get("data_path") == path]
+
+        if error is not None:
+            logger.error("Could not save an image from the clipboard: %s", error)
+            for item in items:
+                self.remove_item(item["id"])
+            self._show_notification(
+                _("Cinnamon Clipboard"),
+                _("The image could not be saved."),
+            )
+            return False
+
+        if not items:
+            # Deleted or pushed out of the history while it was being written.
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+            return False
+
+        for item in items:
+            item.pop("pixbuf_original", None)
+        return False
+
+    def _remove_unfinished_image_saves(self):
+        """Remove temporary image files left by a crash during a background save."""
+        for path in self.data_media_dir.glob(UNFINISHED_IMAGE_PREFIX + "*"):
+            try:
+                path.unlink()
+            except OSError:
+                logger.warning("Could not remove unfinished image file %s", path)
 
     def _show_notification(self, title, message):
         """Show a desktop notification using the standard D-Bus notification service."""

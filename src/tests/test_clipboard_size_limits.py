@@ -1,6 +1,7 @@
 """Very large clipboard texts and images are not recorded, and long texts are shown cut short."""
 
 import json
+import locale
 import tempfile
 import unittest
 from pathlib import Path
@@ -117,6 +118,19 @@ class TestExpandedText(unittest.TestCase):
 
         self.assertTrue(shown.startswith("a" * EXPANDED_TEXT_MAX_CHARS))
         self.assertLess(len(shown), EXPANDED_TEXT_MAX_CHARS + 100)
+        self.assertIn("1234 more characters not shown", shown)
+
+    def test_hidden_count_uses_the_locale_digit_grouping(self):
+        try:
+            previous = locale.setlocale(locale.LC_NUMERIC)
+            locale.setlocale(locale.LC_NUMERIC, "en_US.UTF-8")
+        except locale.Error:
+            self.skipTest("en_US.UTF-8 locale is not installed")
+        try:
+            shown = expanded_text("a" * (EXPANDED_TEXT_MAX_CHARS + 1234))
+        finally:
+            locale.setlocale(locale.LC_NUMERIC, previous)
+
         self.assertIn("1,234 more characters not shown", shown)
 
 

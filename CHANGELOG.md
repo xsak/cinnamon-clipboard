@@ -14,7 +14,8 @@
 - Long lines in quick menu previews are no longer broken in the middle of words.
 - The quick menu is centred on the panel icon using its real width.
 - A copied image could appear twice in the history when the clipboard also offered a text form of it. Reported, with a regression test, by Pablo (Vaider13).
-- Expanding a very long text item no longer freezes the app: the expanded view shows the first 20,000 characters (1,000,000 characters froze it for minutes). Pasting the item still uses the full text.
+- Expanding a very long text item no longer freezes the app: the expanded view shows the first 5,000 characters (1,000,000 characters froze it for minutes), followed by how many more are not shown, with digits grouped the way the desktop language does. Pasting the item still uses the full text.
+- Copying a large image no longer freezes the app while it is saved: the PNG file is written in the background (a 30-megapixel photo took about 4.5 seconds). If saving fails, the item is removed and a notification says so.
 
 ## [1.3.4] - 2026-11-03
 
