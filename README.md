@@ -1,6 +1,7 @@
 # Cinnamon Clipboard
 
 > [!NOTE]
+> ![WARN: LLM Generated](llm_generated.svg)<br/>
 > This projectis is "inherited" from [Vaider13](https://github.com/Vaider13) and it is an AI developed codebase! All due credits goes to him.
 
 A lightweight clipboard manager for Linux desktop environments, designed to integrate naturally with Cinnamon and other GTK-based desktops.
@@ -64,7 +65,7 @@ Download the latest `.deb` package from the project's [GitHub Releases page](htt
 Install it with:
 
 ```bash
-sudo apt install ./cinnamon-clipboard_1.3.4_all.deb
+sudo apt install ./cinnamon-clipboard_1.3.5_all.deb
 ```
 
 The package installs the application, desktop entry, icon, and available translation catalogs.

@@ -3,6 +3,8 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .vscode/
+.ruff_cache/
+.delta/
 build_deb/
 *.deb
 *.egg-info/

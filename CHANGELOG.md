@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.3.5] - 2026-12-19
 
 ### Added
 - Preferences → System and Shortcut has a "Tray menu width" setting: Normal (340 px, as before), Wide (440 px) or Extra wide (560 px). An invalid width in `config.json` falls back to Normal without resetting the other settings.
