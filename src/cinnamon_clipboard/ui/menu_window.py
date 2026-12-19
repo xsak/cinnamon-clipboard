@@ -18,6 +18,7 @@ except (ValueError, ImportError):
 
 from ..core.settings import MENU_WIDTHS
 from ..i18n import _
+from .text_display import expanded_text
 
 logger = logging.getLogger(__name__)
 
@@ -740,7 +741,7 @@ class QuickMenuWindow(Gtk.Window):
             button.expanded = True
             label.set_lines(-1)
             label.set_ellipsize(Pango.EllipsizeMode.NONE)
-            label.set_text(full_text)
+            label.set_text(expanded_text(full_text))
             button.set_image(Gtk.Image.new_from_icon_name("pan-up-symbolic", Gtk.IconSize.BUTTON))
             button.set_tooltip_text(_("Collapse content"))
         else:

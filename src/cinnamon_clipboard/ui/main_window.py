@@ -7,6 +7,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gtk, Pango
 
 from ..i18n import _
+from .text_display import expanded_text
 
 class MainWindow(Gtk.Window):
     """Main clipboard history management window."""
@@ -367,7 +368,7 @@ class MainWindow(Gtk.Window):
         """Expand or collapse a long text preview in the main window."""
         if not getattr(button, "expanded", False):
             button.expanded = True
-            label.set_text(full_text)
+            label.set_text(expanded_text(full_text))
             button.set_image(
                 Gtk.Image.new_from_icon_name(
                     "pan-up-symbolic",

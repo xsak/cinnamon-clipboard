@@ -35,6 +35,9 @@ class SettingsManager:
         "menu_width": MENU_WIDTHS[0],
         # WM_CLASS names of applications whose copies are never recorded.
         "ignored_apps": ["keepassxc", "keepass2", "bitwarden", "1password", "enpass", "seahorse"],
+        # Larger copies are not recorded. Not shown in Preferences; set them in config.json.
+        "max_text_length": 1_000_000,  # characters
+        "max_image_pixels": 40_000_000,  # width x height; an 8K image is 33 million
     }
 
     def __init__(self):
@@ -73,6 +76,15 @@ class SettingsManager:
             ):
                 logger.warning("Ignoring invalid menu_width: %r", data["menu_width"])
                 del data["menu_width"]
+
+            for key in ("max_text_length", "max_image_pixels"):
+                if key in data and (
+                    isinstance(data[key], bool)
+                    or not isinstance(data[key], int)
+                    or data[key] < 1
+                ):
+                    logger.warning("Ignoring invalid %s: %r", key, data[key])
+                    del data[key]
 
             for key in (
                 "autostart",

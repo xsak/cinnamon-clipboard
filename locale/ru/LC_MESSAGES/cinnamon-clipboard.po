@@ -84,6 +84,15 @@ msgstr "Изображение больше недоступно для копи
 msgid "The image could not be copied."
 msgstr "Не удалось скопировать изображение."
 
+msgid "The copied text is too large to save in the history."
+msgstr "Скопированный текст слишком велик для сохранения в истории."
+
+msgid "The copied image is too large to save in the history."
+msgstr "Скопированное изображение слишком велико для сохранения в истории."
+
+msgid "(%(count)s more characters not shown)"
+msgstr "(ещё %(count)s символов не показано)"
+
 msgid "Clipboard manager for Linux desktops."
 msgstr "Менеджер буфера обмена для рабочих столов Linux."
 

@@ -4,6 +4,7 @@
 
 ### Added
 - Preferences → System and Shortcut has a "Tray menu width" setting: Normal (340 px, as before), Wide (440 px) or Extra wide (560 px). An invalid width in `config.json` falls back to Normal without resetting the other settings.
+- Size limits: texts over 1,000,000 characters and images over 40 million pixels (an 8K image is 33 million) are not recorded, and a notification says so. The limits can be changed with `max_text_length` and `max_image_pixels` in `config.json`.
 
 ### Changed
 - The quick menu list is a bit shorter: it can use up to 40% of the screen height (about 10 one-line items on a 1200 px screen) instead of half of it.
@@ -13,6 +14,7 @@
 - Long lines in quick menu previews are no longer broken in the middle of words.
 - The quick menu is centred on the panel icon using its real width.
 - A copied image could appear twice in the history when the clipboard also offered a text form of it. Reported, with a regression test, by Pablo (Vaider13).
+- Expanding a very long text item no longer freezes the app: the expanded view shows the first 20,000 characters (1,000,000 characters froze it for minutes). Pasting the item still uses the full text.
 
 ## [1.3.4] - 2026-11-03
 

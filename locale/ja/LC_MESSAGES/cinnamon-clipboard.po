@@ -81,6 +81,15 @@ msgstr "この画像はコピーできなくなりました。"
 msgid "The image could not be copied."
 msgstr "画像をコピーできませんでした。"
 
+msgid "The copied text is too large to save in the history."
+msgstr "コピーしたテキストが大きすぎるため、履歴に保存できません。"
+
+msgid "The copied image is too large to save in the history."
+msgstr "コピーした画像が大きすぎるため、履歴に保存できません。"
+
+msgid "(%(count)s more characters not shown)"
+msgstr "(残り %(count)s 文字は表示されていません)"
+
 msgid "Clipboard manager for Linux desktops."
 msgstr "Linux デスクトップ向けクリップボード管理ツール。"
 

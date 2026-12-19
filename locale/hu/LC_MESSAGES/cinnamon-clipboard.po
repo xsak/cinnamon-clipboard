@@ -80,6 +80,15 @@ msgstr "A kép már nem elérhető a másoláshoz."
 msgid "The image could not be copied."
 msgstr "A képet nem sikerült másolni."
 
+msgid "The copied text is too large to save in the history."
+msgstr "A másolt szöveg túl nagy ahhoz, hogy az előzményekbe kerüljön."
+
+msgid "The copied image is too large to save in the history."
+msgstr "A másolt kép túl nagy ahhoz, hogy az előzményekbe kerüljön."
+
+msgid "(%(count)s more characters not shown)"
+msgstr "(további %(count)s karakter nem látható)"
+
 msgid "Clipboard manager for Linux desktops."
 msgstr "Vágólap kezelő Linux asztali környezetekhez."
 

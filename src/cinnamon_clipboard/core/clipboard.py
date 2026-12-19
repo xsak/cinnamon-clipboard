@@ -333,6 +333,21 @@ class ClipboardManager:
 
         # Plain text.
         text = self.clipboard.wait_for_text()
+        if text and len(text) > self.settings.get("max_text_length"):
+            # Hash instead of keeping a second copy of a very large text.
+            signature = (
+                "text-too-large",
+                hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest(),
+            )
+            if signature != self._last_content_signature:
+                self._last_content_signature = signature
+                logger.info("Not recording a text of %d characters: over the size limit", len(text))
+                self._show_notification(
+                    _("Cinnamon Clipboard"),
+                    _("The copied text is too large to save in the history."),
+                )
+            return False
+
         if text and text.strip():
             signature = ("text", text.strip())
 
@@ -351,8 +366,20 @@ class ClipboardManager:
         return False
 
     def _process_image(self, pixbuf):
-        """Record a clipboard image unless it is the last recorded item."""
+        """Record a clipboard image unless it is the last recorded item or over the size limit."""
         w, h = pixbuf.get_width(), pixbuf.get_height()
+
+        if w * h > self.settings.get("max_image_pixels"):
+            # Checked before hashing, which reads every pixel.
+            signature = ("image-too-large", w, h)
+            if signature != self._last_content_signature:
+                self._last_content_signature = signature
+                logger.info("Not recording a %dx%d image: over the size limit", w, h)
+                self._show_notification(
+                    _("Cinnamon Clipboard"),
+                    _("The copied image is too large to save in the history."),
+                )
+            return
 
         image_bytes = pixbuf.get_pixels()
         img_hash = hashlib.sha256(image_bytes).hexdigest()

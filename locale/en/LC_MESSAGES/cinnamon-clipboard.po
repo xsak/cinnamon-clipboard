@@ -83,6 +83,15 @@ msgstr "The image is no longer available for copying."
 msgid "The image could not be copied."
 msgstr "The image could not be copied."
 
+msgid "The copied text is too large to save in the history."
+msgstr "The copied text is too large to save in the history."
+
+msgid "The copied image is too large to save in the history."
+msgstr "The copied image is too large to save in the history."
+
+msgid "(%(count)s more characters not shown)"
+msgstr "(%(count)s more characters not shown)"
+
 msgid "Clipboard manager for Linux desktops."
 msgstr "Clipboard manager for Linux desktops."
 
