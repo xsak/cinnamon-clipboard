@@ -9,6 +9,7 @@
 - Size limits: texts over 1,000,000 characters and images over 40 million pixels (an 8K image is 33 million) are not recorded, and a notification says so. The limits can be changed with `max_text_length` and `max_image_pixels` in `config.json`.
 
 ### Changed
+- The keyboard shortcut opens the quick menu at the mouse pointer, below and to the right of it where it fits, on the monitor the pointer is on and without covering panels. Clicking the tray icon still opens it next to the icon. Before, the shortcut opened it next to the last clicked tray icon, or in the bottom-right corner of the first monitor if the icon had not been clicked yet.
 - The quick menu list is a bit shorter: it can use up to 40% of the screen height (about 10 one-line items on a 1200 px screen) instead of half of it.
 - Text previews in the quick menu wrap to the menu width and show at most three lines; the expand button appears only when there is more to show. File names use the full width before they are shortened.
 

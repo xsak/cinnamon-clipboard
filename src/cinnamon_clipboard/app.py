@@ -203,7 +203,8 @@ class ClipboardApp(Gtk.Application):
         """Callback executed when the global key combination is pressed."""
         logger.debug("Global shortcut triggered: %s", keystring)
         if self.quick_menu:
-            GLib.idle_add(self.quick_menu.toggle_window)
+            # Opened with the keyboard: at the mouse pointer, not at the panel icon.
+            GLib.idle_add(self.quick_menu.toggle_window, True)
 
     def do_startup(self):
         Gtk.Application.do_startup(self)

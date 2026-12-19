@@ -165,6 +165,57 @@ class TestSettingsAndQuickMenu(unittest.TestCase):
         self.assertEqual(move.call_args.args[0], 800 - MENU_WIDTHS[2] // 2)
         menu.destroy()
 
+    def _open_at_pointer(self, pointer, area=(0, 0, 1920, 1040)):
+        """Open the menu with the shortcut, with the pointer and work area given."""
+        menu = QuickMenuWindow(self._make_mock_clipboard_manager())
+        rect = Gdk.Rectangle()
+        rect.x, rect.y, rect.width, rect.height = area
+        monitor = MagicMock(get_workarea=MagicMock(return_value=rect), get_geometry=MagicMock(return_value=rect))
+        self.addCleanup(menu.destroy)
+        with patch.object(menu, "_pointer_position", return_value=pointer), \
+                patch.object(menu, "_monitor", return_value=monitor), \
+                patch.object(menu, "move") as move:
+            menu.toggle_window(at_pointer=True)
+        width = menu.get_allocated_width()
+        height = menu.get_preferred_height()[1]
+        return menu, monitor, move.call_args.args, width, height
+
+    def test_shortcut_opens_menu_at_pointer(self):
+        _menu, _monitor, position, _w, _h = self._open_at_pointer((500, 300))
+        self.assertEqual(position, (500, 300))
+
+    def test_menu_near_bottom_right_corner_opens_above_and_left_of_pointer(self):
+        _menu, _monitor, position, width, height = self._open_at_pointer((1900, 1030))
+        self.assertEqual(position, (1900 - width, 1030 - height))
+
+    def test_menu_stays_inside_the_monitor_work_area(self):
+        # Second monitor to the right of the first; its panel takes the top 40 px.
+        area = (1920, 40, 1920, 1040)
+        _menu, _monitor, (x, y), width, height = self._open_at_pointer((1925, 45), area)
+        self.assertGreaterEqual(x, 1920)
+        self.assertGreaterEqual(y, 40)
+        self.assertLessEqual(x + width, 3840)
+        self.assertLessEqual(y + height, 1080)
+
+    def test_menu_does_not_follow_pointer_after_opening(self):
+        menu, monitor, position, _w, _h = self._open_at_pointer((500, 300))
+        with patch.object(menu, "_pointer_position", return_value=(1200, 900)), \
+                patch.object(menu, "_monitor", return_value=monitor), \
+                patch.object(menu, "move") as move:
+            menu._update_position()  # as when an item is expanded
+        self.assertEqual(move.call_args.args, position)
+
+    def test_tray_click_after_shortcut_opens_next_to_panel_icon(self):
+        menu, _monitor, _position, _w, _h = self._open_at_pointer((500, 300))
+        menu.hide()
+        menu.panel_position = Gtk.PositionType.BOTTOM
+        menu.panel_x = 800
+        menu.panel_y = 1000
+        with patch.object(menu, "move") as move:
+            menu.toggle_window()
+        self.assertIsNone(menu._pointer_anchor)
+        self.assertEqual(move.call_args.args[0], 800 - menu.get_allocated_width() // 2)
+
     def test_long_text_preview_is_limited_and_expandable(self):
         long_text = "word " * 200
         history = [

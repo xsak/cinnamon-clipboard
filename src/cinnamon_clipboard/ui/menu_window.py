@@ -43,6 +43,9 @@ class QuickMenuWindow(Gtk.Window):
         self.panel_x = None
         self.panel_y = None
         self.panel_position = None
+        # Pointer position the menu opens at when it was opened with the
+        # keyboard shortcut; None when it opens next to the panel icon.
+        self._pointer_anchor = None
         self._paste_target_xid = None
 
         # Configuration for Muffin (Cinnamon)
@@ -270,11 +273,18 @@ class QuickMenuWindow(Gtk.Window):
         if self.get_visible():
             self.refresh_and_show()
 
-    def toggle_window(self):
-        """Open or close the dropdown window."""
+    def toggle_window(self, at_pointer=False):
+        """Open or close the dropdown window.
+
+        With at_pointer (the keyboard shortcut) the menu opens at the mouse
+        pointer; otherwise next to the panel icon.
+        """
         if self.get_visible() and self.get_opacity() > 0.1:
             self.hide_animated()
         else:
+            # Fixed when the menu opens, so it does not follow the pointer
+            # when it grows (for example when an item is expanded).
+            self._pointer_anchor = self._pointer_position() if at_pointer else None
             # Remember where "paste on select" should go, before the menu takes focus.
             self._paste_target_xid = self.clipboard_manager.get_focused_toplevel_xid()
             if self.search_entry.get_text():
@@ -340,12 +350,63 @@ class QuickMenuWindow(Gtk.Window):
 
         return False
 
+    @staticmethod
+    def _pointer_position():
+        """Return the mouse pointer position in root coordinates, or None."""
+        display = Gdk.Display.get_default()
+        seat = display.get_default_seat() if display else None
+        pointer = seat.get_pointer() if seat else None
+        if pointer is None:
+            return None
+        _screen, x, y = pointer.get_position()
+        return x, y
+
+    def _monitor(self):
+        """Return the monitor the menu opens on: the pointer's, or the panel icon's."""
+        display = Gdk.Display.get_default()
+        if self._pointer_anchor is not None:
+            point = self._pointer_anchor
+        elif self.panel_x is not None and self.panel_y is not None:
+            point = (self.panel_x, self.panel_y)
+        else:
+            point = self._pointer_position()
+        if point is not None:
+            monitor = display.get_monitor_at_point(*point)
+            if monitor is not None:
+                return monitor
+        return display.get_primary_monitor() or display.get_monitor(0)
+
+    def _move_to_pointer(self, x, y):
+        """Open the menu at the pointer: below and to the right of it where it fits."""
+        # The work area leaves out panels, so the menu never covers them.
+        area = self._monitor().get_workarea()
+        _, req_height = self.get_preferred_height()
+        win_w = max(self.get_allocated_width(), self.get_preferred_width()[0], self._menu_width)
+
+        room_below = area.y + area.height - y
+        room_above = y - area.y
+        if req_height <= room_below or room_below >= room_above:
+            win_h = min(req_height, room_below)
+            pos_y = y
+        else:
+            win_h = min(req_height, room_above)
+            pos_y = y - win_h
+
+        pos_x = x if x + win_w <= area.x + area.width else x - win_w
+
+        pos_x = max(area.x, min(pos_x, area.x + area.width - win_w))
+        pos_y = max(area.y, min(pos_y, area.y + area.height - win_h))
+        self.move(pos_x, pos_y)
+
     def _update_position(self):
-        """Calculate the menu position according to the panel orientation and position."""
+        """Place the menu at the pointer, or next to the panel icon according to the panel."""
         self.check_resize()
 
-        screen = Gdk.Screen.get_default()
-        monitor_geom = screen.get_monitor_geometry(0)
+        if self._pointer_anchor is not None:
+            self._move_to_pointer(*self._pointer_anchor)
+            return
+
+        monitor_geom = self._monitor().get_geometry()
 
         # Maximum menu height limit.
         _, req_height = self.get_preferred_height()
@@ -418,7 +479,7 @@ class QuickMenuWindow(Gtk.Window):
         if isinstance(width, bool) or width not in MENU_WIDTHS:
             width = MENU_WIDTHS[0]
 
-        monitor_geom = Gdk.Screen.get_default().get_monitor_geometry(0)
+        monitor_geom = self._monitor().get_geometry()
         self._menu_width = int(max(MENU_WIDTHS[0], min(width, monitor_geom.width - 20)))
         self.set_size_request(self._menu_width, -1)
         # Shrink back when a narrower width was chosen since the last opening.
@@ -443,8 +504,7 @@ class QuickMenuWindow(Gtk.Window):
                 )
             )
         else:
-            screen = Gdk.Screen.get_default()
-            monitor_geom = screen.get_monitor_geometry(0)
+            monitor_geom = self._monitor().get_geometry()
             max_height_limit = int(monitor_geom.height * LIST_MAX_SCREEN_FRACTION)
 
             self.scrolled.set_min_content_height(1)
