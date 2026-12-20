@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import tempfile
@@ -48,7 +49,7 @@ class SettingsManager:
         config_dir = Path.home() / ".config" / "cinnamon-clipboard"
         ensure_private_dir(config_dir)
         self.config_path = config_dir / "config.json"
-        self.settings = self.DEFAULTS.copy()
+        self.settings = copy.deepcopy(self.DEFAULTS)
         self.config_was_reset = False
         self.load()
 
@@ -125,7 +126,7 @@ class SettingsManager:
 
         except Exception as e:
 
-            self.settings = self.DEFAULTS.copy()
+            self.settings = copy.deepcopy(self.DEFAULTS)
             self.config_was_reset = True
             self.save()
 
@@ -179,7 +180,9 @@ class SettingsManager:
         return names
 
     def get(self, key):
-        return self.settings.get(key, self.DEFAULTS.get(key))
+        if key in self.settings:
+            return self.settings[key]
+        return copy.deepcopy(self.DEFAULTS.get(key))
 
 
     def set(self, key, value):

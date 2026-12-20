@@ -1,3 +1,4 @@
+import copy
 import logging
 from pathlib import Path
 
@@ -369,9 +370,9 @@ class WelcomeWindow(Gtk.Window):
             return
 
         if use_defaults:
-            values = self.settings.DEFAULTS.copy()
+            values = copy.deepcopy(self.settings.DEFAULTS)
         else:
-            values = self.settings.DEFAULTS.copy()
+            values = copy.deepcopy(self.settings.DEFAULTS)
             values["history_mode"] = self.history_mode
             values["max_history"] = int(
                 self.limit_combo.get_active_text()

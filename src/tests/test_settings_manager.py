@@ -39,6 +39,16 @@ class TestSettingsManager(unittest.TestCase):
         self.assertFalse(settings.get("autostart"))
         self.assertFalse(settings.config_was_reset)
 
+    def test_defaults_are_not_shared_between_instances(self):
+        first = self.make_settings()
+        first.get("terminal_apps").append("my-terminal")
+        first.settings.pop("terminal_apps")
+        first.get("terminal_apps").append("other-terminal")
+
+        self.assertNotIn("my-terminal", SettingsManager.DEFAULTS["terminal_apps"])
+        self.assertNotIn("other-terminal", SettingsManager.DEFAULTS["terminal_apps"])
+        self.assertNotIn("my-terminal", self.make_settings().get("terminal_apps"))
+
     def test_valid_settings_are_loaded(self):
         settings = self.make_settings({
             "max_history": 100,
