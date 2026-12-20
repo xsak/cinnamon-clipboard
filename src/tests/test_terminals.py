@@ -3,6 +3,8 @@ import unittest
 from cinnamon_clipboard.core.terminals import (
     DEFAULT_PASTE_SHORTCUT,
     find_paste_shortcut,
+    is_valid_shortcut,
+    parse_shortcut,
     parse_terminal_apps,
     window_class_names,
 )
@@ -49,6 +51,30 @@ class TestFindPasteShortcut(unittest.TestCase):
 
     def test_no_match(self):
         self.assertIsNone(find_paste_shortcut({"gedit"}, self.ENTRIES))
+
+
+class TestParseShortcut(unittest.TestCase):
+    def test_modifiers_are_listed_in_typing_order(self):
+        keyval, modifiers = parse_shortcut("<Super><Ctrl>v")
+        self.assertEqual(keyval, ord("v"))
+        self.assertEqual(modifiers, ["Control", "Super"])
+
+    def test_accepted_shortcuts(self):
+        for shortcut in ("<Ctrl>v", "<Primary>v", "<Ctrl><Shift>v", "<Shift>Insert",
+                         "<Ctrl><Alt>Insert", "<Mod4>v"):
+            with self.subTest(shortcut=shortcut):
+                self.assertTrue(is_valid_shortcut(shortcut))
+
+    def test_rejected_shortcuts(self):
+        # No key, no modifier, or a modifier the app cannot type.
+        for shortcut in ("", "<Ctrl>", "v", "Insert", "<Meta>v", "<Hyper>v", "<Ctrl><Meta>v"):
+            with self.subTest(shortcut=shortcut):
+                self.assertFalse(is_valid_shortcut(shortcut))
+
+    def test_terminal_list_reports_shortcuts_that_cannot_be_typed(self):
+        entries, invalid = parse_terminal_apps("alacritty, kitty=<Meta>v, foot=v")
+        self.assertEqual(entries, ["alacritty"])
+        self.assertEqual(invalid, ["kitty=<Meta>v", "foot=v"])
 
 
 if __name__ == "__main__":

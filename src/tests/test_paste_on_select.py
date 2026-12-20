@@ -198,5 +198,11 @@ class TestTerminalPasteShortcuts(unittest.TestCase):
         self.assertEqual(sent, CTRL_V)
 
 
+    def test_unsupported_modifier_in_config_falls_back_to_ctrl_v(self):
+        # Meta cannot be typed: before, only the V of "<Meta>v" was sent.
+        with self.assertLogs("cinnamon_clipboard.core.clipboard", "WARNING"):
+            sent = self.paste_into(("kitty", "kitty"), terminal_apps=["kitty=<Meta>v"])
+        self.assertEqual(sent, CTRL_V)
+
 if __name__ == "__main__":
     unittest.main()

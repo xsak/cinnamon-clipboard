@@ -8,9 +8,10 @@ with DEFAULT_PASTE_SHORTCUT.
 
 import gi
 
+gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import Gtk
+from gi.repository import Gdk, Gtk
 
 DEFAULT_PASTE_SHORTCUT = "<Ctrl><Shift>v"
 
@@ -58,10 +59,39 @@ def window_class_names(names):
     return result
 
 
+# The modifiers a paste shortcut can use: the ones the app can type with XTest.
+PASTE_MODIFIERS = (
+    (int(Gdk.ModifierType.CONTROL_MASK), "Control"),
+    (int(Gdk.ModifierType.SHIFT_MASK), "Shift"),
+    (int(Gdk.ModifierType.MOD1_MASK), "Alt"),
+    (int(Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.MOD4_MASK), "Super"),
+)
+
+
+def parse_shortcut(shortcut):
+    """Parse a paste shortcut in GTK accelerator format, such as "<Ctrl><Shift>v".
+
+    Returns (keyval, modifiers), where modifiers lists the names from
+    PASTE_MODIFIERS in that order, or None if the shortcut is not a key with
+    at least one modifier, or uses a modifier the app cannot type (Meta, Hyper).
+    """
+    keyval, mods = Gtk.accelerator_parse(shortcut)
+    mods = int(mods)
+    if not keyval or not mods:
+        return None
+    names = []
+    for mask, name in PASTE_MODIFIERS:
+        if mods & mask:
+            names.append(name)
+            mods &= ~mask
+    if mods:
+        return None
+    return keyval, names
+
+
 def is_valid_shortcut(shortcut):
-    """Return True if shortcut is a GTK accelerator for a key, such as "<Ctrl><Shift>v"."""
-    keyval, _mods = Gtk.accelerator_parse(shortcut)
-    return keyval != 0
+    """Return True if shortcut is a paste shortcut the app can type (see parse_shortcut)."""
+    return parse_shortcut(shortcut) is not None
 
 
 def parse_terminal_apps(text):

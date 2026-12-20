@@ -28,7 +28,7 @@ from .database import (
     restrict_private_files,
 )
 from .settings import SettingsManager
-from .terminals import find_paste_shortcut, window_class_names
+from .terminals import find_paste_shortcut, parse_shortcut, window_class_names
 from .x11_file_clipboard import X11FileClipboard
 
 logger = logging.getLogger(__name__)
@@ -862,20 +862,18 @@ class ClipboardManager:
     @staticmethod
     def _shortcut_keycodes(disp, shortcut):
         """Return the keycodes to press for a GTK accelerator, modifiers first, or None."""
-        keyval, mods = Gtk.accelerator_parse(shortcut)
-        if not keyval:
+        parsed = parse_shortcut(shortcut)
+        if parsed is None:
             return None
-        keysyms = []
-        if mods & Gdk.ModifierType.CONTROL_MASK:
-            keysyms.append(XK.XK_Control_L)
-        if mods & Gdk.ModifierType.SHIFT_MASK:
-            keysyms.append(XK.XK_Shift_L)
-        if mods & Gdk.ModifierType.MOD1_MASK:
-            keysyms.append(XK.XK_Alt_L)
-        if mods & (Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.MOD4_MASK):
-            keysyms.append(XK.XK_Super_L)
+        keyval, modifiers = parsed
+        modifier_keysyms = {
+            "Control": XK.XK_Control_L,
+            "Shift": XK.XK_Shift_L,
+            "Alt": XK.XK_Alt_L,
+            "Super": XK.XK_Super_L,
+        }
         # GDK key values are X keysyms.
-        keysyms.append(keyval)
+        keysyms = [modifier_keysyms[name] for name in modifiers] + [keyval]
         keycodes = [disp.keysym_to_keycode(keysym) for keysym in keysyms]
         return keycodes if all(keycodes) else None
 
