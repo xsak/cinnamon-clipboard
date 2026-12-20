@@ -143,6 +143,11 @@ class ClipboardApp(Gtk.Application):
             *sys.argv[1:],
         ]
 
+        # os.execv does not wait for threads: let images being saved finish first.
+        manager = getattr(self, "clipboard_manager", None)
+        if manager is not None and not manager.wait_for_image_saves():
+            logger.warning("Restarting while an image is still being saved")
+
         try:
             os.execv(sys.executable, command)
         except OSError:

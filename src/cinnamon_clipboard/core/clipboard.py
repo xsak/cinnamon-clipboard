@@ -5,6 +5,7 @@ import shutil
 import os
 import tempfile
 import threading
+import time
 
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -117,6 +118,7 @@ class ClipboardManager:
 
         # Image files being written in the background.
         self._pending_image_saves = set()
+        self._image_save_threads = []
 
         # Temporary item IDs are negative to avoid collisions with SQLite IDs.
         self._next_temp_id = -1
@@ -195,7 +197,16 @@ class ClipboardManager:
             # 1. IMAGES
             if item_type == "image":
                 data_path = item.get("data_path")
-                if data_path and os.path.exists(data_path):
+                if data_path and not os.path.exists(data_path):
+                    # Its image was never finished, for example because the
+                    # app was stopped while writing it: drop the broken entry.
+                    logger.warning("Removing a history image whose file is missing")
+                    try:
+                        self.db.delete_item(item["id"])
+                    except Exception:
+                        logger.exception("Could not remove the history entry")
+                    continue
+                if data_path:
                     try:
                         pixbuf = GdkPixbuf.Pixbuf.new_from_file(data_path)
                         item["pixbuf"] = self._scale_pixbuf(pixbuf, target_size=140)
@@ -418,33 +429,57 @@ class ClipboardManager:
         """Write the image to path in a background thread.
 
         Not a daemon thread, so an image being written when the app quits is finished.
+        A restart does not wait for threads by itself: see wait_for_image_saves.
         """
-        threading.Thread(
+        thread = threading.Thread(
             target=self._save_image_worker,
             args=(pixbuf, path),
             name="image-save",
-        ).start()
+        )
+        self._image_save_threads = [t for t in self._image_save_threads if t.is_alive()]
+        self._image_save_threads.append(thread)
+        thread.start()
+
+    def wait_for_image_saves(self, timeout=30.0):
+        """Wait until the images being written in the background are saved.
+
+        Call before restarting the process with os.execv, which would stop them
+        half-written. Returns False if some were still running after timeout seconds.
+        """
+        deadline = time.monotonic() + timeout
+        for thread in self._image_save_threads:
+            thread.join(max(0.0, deadline - time.monotonic()))
+        self._image_save_threads = [t for t in self._image_save_threads if t.is_alive()]
+        return not self._image_save_threads
 
     def _save_image_worker(self, pixbuf, path):
-        """Background thread: write the PNG to a private temporary file, then rename it."""
+        """Background thread: write the PNG to a private temporary file, then rename it.
+
+        Whatever happens, _on_image_saved is called on the main thread, so the item
+        does not stay pending.
+        """
         error = None
-        fd, temp_path = tempfile.mkstemp(
-            prefix=UNFINISHED_IMAGE_PREFIX,
-            suffix=".png",
-            dir=os.path.dirname(path),
-        )
-        os.close(fd)
+        temp_path = None
         try:
+            fd, temp_path = tempfile.mkstemp(
+                prefix=UNFINISHED_IMAGE_PREFIX,
+                suffix=".png",
+                dir=os.path.dirname(path),
+            )
+            os.close(fd)
             pixbuf.savev(temp_path, "png", [], [])
             os.chmod(temp_path, PRIVATE_FILE_MODE)
             os.replace(temp_path, path)
+            temp_path = None
         except Exception as e:  # noqa: BLE001 - any failure must reach _on_image_saved
             error = e
-            try:
-                os.unlink(temp_path)
-            except OSError:
-                pass
-        GLib.idle_add(self._on_image_saved, path, error)
+        finally:
+            if temp_path is not None:
+                try:
+                    os.unlink(temp_path)
+                except OSError:
+                    pass
+            GLib.idle_add(self._on_image_saved, path, error)
 
     def _on_image_saved(self, path, error):
         """Main thread: finish a background image save."""

@@ -3,8 +3,10 @@
 import os
 import shutil
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from cinnamon_clipboard.core import clipboard
@@ -118,6 +120,35 @@ class TestImageBackgroundSave(unittest.TestCase):
         self.assertEqual(self.manager.notifications, ["The image could not be saved."])
         self.assertEqual(list(self.media_dir.iterdir()), [])
 
+    def test_failure_to_create_the_temporary_file_removes_the_item_and_notifies(self):
+        self.copy_image(SavablePixbuf(b"one"))
+
+        with patch.object(clipboard.tempfile, "mkstemp", side_effect=OSError("disk full")), \
+                self.assertLogs("cinnamon_clipboard.core.clipboard", "ERROR"):
+            self.finish_saves()
+
+        self.assertEqual(self.manager.history, [])
+        self.assertEqual(self.manager._pending_image_saves, set())
+        self.assertEqual(self.manager.notifications, ["The image could not be saved."])
+        self.assertEqual(list(self.media_dir.iterdir()), [])
+
+    def test_restart_waits_for_images_being_written(self):
+        release = threading.Event()
+
+        class SlowPixbuf(SavablePixbuf):
+            def savev(self, *args):
+                release.wait(5)
+                super().savev(*args)
+
+        del self.manager._start_image_save  # use the real background thread
+        self.copy_image(SlowPixbuf(b"one"))
+        path = self.manager.history[0]["data_path"]
+
+        self.assertFalse(self.manager.wait_for_image_saves(timeout=0.05))
+        release.set()
+        self.assertTrue(self.manager.wait_for_image_saves())
+        self.assertEqual(Path(path).read_bytes(), b"PNG:one")
+
     def test_unfinished_files_from_a_crash_are_removed(self):
         leftover = self.media_dir / (UNFINISHED_IMAGE_PREFIX + "abc.png")
         leftover.write_bytes(b"partial")
@@ -128,6 +159,25 @@ class TestImageBackgroundSave(unittest.TestCase):
 
         self.assertEqual(list(self.media_dir.iterdir()), [kept])
 
+
+
+class TestLoadHistoryWithMissingImages(unittest.TestCase):
+    def test_image_entry_without_its_file_is_dropped(self):
+        manager = make_manager()
+        deleted = []
+        manager.db = SimpleNamespace(
+            load_history=lambda limit: [
+                {"id": 1, "type": "image", "data": "", "data_path": "/nonexistent/x.png"},
+                {"id": 2, "type": "text", "data": "kept", "preview": "kept"},
+            ],
+            delete_item=deleted.append,
+        )
+
+        with self.assertLogs("cinnamon_clipboard.core.clipboard", "WARNING"):
+            items = manager._load_history_from_db()
+
+        self.assertEqual([item["id"] for item in items], [2])
+        self.assertEqual(deleted, [1])
 
 if __name__ == "__main__":
     unittest.main()

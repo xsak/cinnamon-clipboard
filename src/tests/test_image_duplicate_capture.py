@@ -65,6 +65,7 @@ def make_manager(**settings):
     manager.change_count = 0
     manager.is_self_copying = False
     manager.notifications = []
+    manager._image_save_threads = []
     manager._is_clipboard_secret = lambda: False
     manager._is_from_ignored_app = lambda: False
     manager._scale_pixbuf = lambda pixbuf, target_size=140: pixbuf
