@@ -112,6 +112,12 @@ Display the application version:
 PYTHONPATH=src python3 -m cinnamon_clipboard.app --version
 ```
 
+Run the tests (they need a display; on a machine without one, put `xvfb-run -a` before `python3`):
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s src/tests -t src
+```
+
 ## Languages
 
 Cinnamon Clipboard includes translations for the following languages:
@@ -156,7 +162,7 @@ The version is kept in two places, and the build stops if they differ:
 1. `src/cinnamon_clipboard/_version.py`
 2. `debian/changelog` (add an entry, for example with `dch -v 1.3.4`)
 
-Pre-releases use `~`, so they sort before the final release: `1.3.4~beta1` < `1.3.4~rc1` < `1.3.4`. Tag them on GitHub with `-` instead, because Git tags cannot contain `~` (for example `v1.3.4-beta1`). Publishing a GitHub release builds the `.deb` and attaches it automatically; the workflow checks that the tag matches `debian/changelog`.
+Pre-releases use `~`, so they sort before the final release: `1.3.4~beta1` < `1.3.4~rc1` < `1.3.4`. Tag them on GitHub with `-` instead, because Git tags cannot contain `~` (for example `v1.3.4-beta1`). Publishing a GitHub release runs the tests, then builds the `.deb` and attaches it automatically; the workflow checks that the tag matches `debian/changelog`.
 
 ## Clipboard and file handling
 

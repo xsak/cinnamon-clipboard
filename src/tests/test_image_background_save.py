@@ -1,5 +1,10 @@
 """Clipboard images are written to disk in the background in persistent mode."""
 
+try:  # English strings: must come before cinnamon_clipboard is imported
+    from . import english_locale
+except ImportError:  # run without -t, so this module is not part of a package
+    import english_locale  # noqa: F401
+
 import os
 import shutil
 import tempfile

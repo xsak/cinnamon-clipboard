@@ -5,6 +5,11 @@ Run from the project root with:
     PYTHONPATH=src python3 -m unittest discover -s src/tests -p 'test_welcome_window.py' -v
 """
 
+try:  # English strings: must come before cinnamon_clipboard is imported
+    from . import english_locale
+except ImportError:  # run without -t, so this module is not part of a package
+    import english_locale  # noqa: F401
+
 import unittest
 from unittest.mock import Mock, patch
 
