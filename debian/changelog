@@ -1,3 +1,20 @@
+cinnamon-clipboard (1.3.6) noble; urgency=medium
+
+  Fixed:
+  * An image whose file could not be created stayed pending forever; it is
+    now removed with a notification.
+  * Changing the history mode waits for images still being written before
+    restarting; history entries whose image file is missing are removed at
+    startup.
+  * Terminal paste shortcuts must use Ctrl, Shift, Alt or Super with a key;
+    <Meta>v and keys without a modifier are rejected.
+  * Default settings lists are no longer shared between uses.
+
+  Changed:
+  * The release workflow runs the tests before building the package.
+
+ -- Akos Keresztes <akos.keresztes@gmail.com>  Sun, 20 Dec 2026 12:00:00 +0100
+
 cinnamon-clipboard (1.3.5) noble; urgency=medium
 
   Added:

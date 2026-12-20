@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.6] - 2026-12-20
+
+### Fixed
+- An image whose file could not even be created (for example on a full disk) stayed in the history forever, waiting to be saved, with its full-size copy in memory and no notification. Now it is removed and the notification says the image could not be saved, as for other save failures.
+- Changing the history mode restarted the app without waiting for images still being written, which could leave a history entry without its image file. The restart now waits for them, and at startup history entries whose image file is missing are removed.
+- Paste shortcuts in the "Terminal applications" list must use Ctrl, Shift, Alt or Super with a key. Before, `<Meta>v` was accepted but only V was typed, and a key without any modifier was accepted too. Such shortcuts are now marked as invalid, and one already saved in `config.json` falls back to Ctrl+V.
+- Lists in the default settings, such as the terminal list, could be changed for every later use when one copy was changed.
+
+### Changed
+- The release workflow runs the tests before it builds the package, and the tests run in English whatever the desktop language and however they are started.
+- The `.deb` keeps the GitHub update check: the package is published on GitHub Releases, not in an APT repository. This is now documented in the code.
+
 ## [1.3.5] - 2026-12-19
 
 ### Added

@@ -65,7 +65,7 @@ Download the latest `.deb` package from the project's [GitHub Releases page](htt
 Install it with:
 
 ```bash
-sudo apt install ./cinnamon-clipboard_1.3.5_all.deb
+sudo apt install ./cinnamon-clipboard_1.3.6_all.deb
 ```
 
 The package installs the application, desktop entry, icon, and available translation catalogs.
