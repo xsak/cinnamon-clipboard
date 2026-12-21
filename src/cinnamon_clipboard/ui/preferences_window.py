@@ -858,8 +858,8 @@ class PreferencesWindow(Gtk.Window):
         self._update_clear_history_button()
 
     def _delete_persistent_history(self):
-        """Remove persistent history using ClipboardManager's implementation."""
-        self.clipboard_manager._clean_persistent_storage()
+        """Remove the persistent history files."""
+        self.clipboard_manager.clean_persistent_storage()
 
     def _show_history_delete_error(self, error):
         dialog = Gtk.MessageDialog(

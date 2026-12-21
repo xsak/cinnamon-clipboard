@@ -6,6 +6,7 @@ gi.require_version("GdkPixbuf", "2.0")
 
 from gi.repository import Gtk, Pango
 
+from ..core.history import scale_pixbuf
 from ..i18n import _
 from .text_display import expanded_text
 
@@ -244,7 +245,7 @@ class MainWindow(Gtk.Window):
         # 1. Icon or thumbnail
         if item_type == "image":
             if item.get("pixbuf"):
-                scaled = self.clipboard_manager._scale_pixbuf(item["pixbuf"], target_size=80)
+                scaled = scale_pixbuf(item["pixbuf"], target_size=80)
                 img = Gtk.Image.new_from_pixbuf(scaled)
                 img.set_valign(Gtk.Align.CENTER)
                 box.pack_start(img, False, False, 0)

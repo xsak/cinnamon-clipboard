@@ -12,6 +12,7 @@ import unittest
 from collections import Counter
 
 from cinnamon_clipboard.core.clipboard import ClipboardManager
+from cinnamon_clipboard.core.history import HistoryStore
 from cinnamon_clipboard.core.settings import SettingsManager
 
 
@@ -39,42 +40,40 @@ class FakePixbuf:
         return self.pixels
 
 
-class FakeClipboard:
-    """A clipboard that can offer an image, a text form, or both."""
+class FakeBackend:
+    """A clipboard backend that can offer an image, a text form, or both."""
 
     def __init__(self):
         self.pixbuf = None
         self.text = None
 
-    def wait_for_targets(self):
-        return False, []
+    def is_secret(self):
+        return False
 
-    def wait_for_image(self):
+    def source_app_names(self):
+        return set()
+
+    def offers_files(self):
+        return False
+
+    def read_image(self):
         return self.pixbuf
 
-    def wait_for_text(self):
+    def read_text(self):
         return self.text
 
 
 def make_manager(**settings):
-    """Build a ClipboardManager in temporary mode without GTK, X11 or disk access."""
-    manager = ClipboardManager.__new__(ClipboardManager)
-    manager.settings = FakeSettings(**settings)
-    manager.clipboard = FakeClipboard()
-    manager.history_mode = "temporary"
-    manager.db = None
-    manager.history = []
-    manager.max_history = 1000
-    manager._next_temp_id = -1
-    manager._last_content_signature = None
-    manager.change_count = 0
-    manager.is_self_copying = False
+    """Build a ClipboardManager in temporary mode without GTK, X11 or disk access.
+
+    manager.backend is a FakeBackend; desktop notifications go to manager.notifications.
+    """
+    fake_settings = FakeSettings(history_mode="temporary", **settings)
+    store = HistoryStore(fake_settings)  # not opened: in memory only
+    store.notify_changed = lambda: None
+    manager = ClipboardManager(settings=fake_settings, backend=FakeBackend(), store=store)
     manager.notifications = []
-    manager._image_save_threads = []
-    manager._is_clipboard_secret = lambda: False
-    manager._is_from_ignored_app = lambda: False
     manager._scale_pixbuf = lambda pixbuf, target_size=140: pixbuf
-    manager._notify_history_changed = lambda: None
     manager._show_notification = lambda title, message: manager.notifications.append(message)
     return manager
 
@@ -82,8 +81,8 @@ def make_manager(**settings):
 class TestImageDuplicateCapture(unittest.TestCase):
     def test_repeated_notifications_for_image_with_text_form_record_it_once(self):
         manager = make_manager()
-        manager.clipboard.pixbuf = FakePixbuf(b"same-image-data")
-        manager.clipboard.text = "image clipboard representation"
+        manager.backend.pixbuf = FakePixbuf(b"same-image-data")
+        manager.backend.text = "image clipboard representation"
 
         for _ in range(3):
             manager._process_clipboard_content()
@@ -96,8 +95,8 @@ class TestImageDuplicateCapture(unittest.TestCase):
         image_count = 500
 
         for index in range(image_count):
-            manager.clipboard.pixbuf = FakePixbuf(index.to_bytes(4, "big"))
-            manager.clipboard.text = f"text form of image {index}"
+            manager.backend.pixbuf = FakePixbuf(index.to_bytes(4, "big"))
+            manager.backend.text = f"text form of image {index}"
             # A clipboard owner may report the same copied image more than once.
             manager._process_clipboard_content()
             manager._process_clipboard_content()
@@ -110,8 +109,8 @@ class TestImageDuplicateCapture(unittest.TestCase):
 
     def test_text_is_still_recorded_when_image_saving_is_off(self):
         manager = make_manager(save_images=False)
-        manager.clipboard.pixbuf = FakePixbuf(b"image")
-        manager.clipboard.text = "caption"
+        manager.backend.pixbuf = FakePixbuf(b"image")
+        manager.backend.text = "caption"
 
         manager._process_clipboard_content()
 
@@ -119,13 +118,13 @@ class TestImageDuplicateCapture(unittest.TestCase):
 
     def test_copying_back_an_earlier_text_after_an_image_records_it(self):
         manager = make_manager()
-        manager.clipboard.text = "hello"
+        manager.backend.text = "hello"
         manager._process_clipboard_content()
 
-        manager.clipboard.pixbuf = FakePixbuf(b"image")
+        manager.backend.pixbuf = FakePixbuf(b"image")
         manager._process_clipboard_content()
 
-        manager.clipboard.pixbuf = None
+        manager.backend.pixbuf = None
         manager._process_clipboard_content()
 
         self.assertEqual(

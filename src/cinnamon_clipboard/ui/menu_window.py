@@ -46,7 +46,7 @@ class QuickMenuWindow(Gtk.Window):
         # Pointer position the menu opens at when it was opened with the
         # keyboard shortcut; None when it opens next to the panel icon.
         self._pointer_anchor = None
-        self._paste_target_xid = None
+        self._paste_target = None
 
         # Configuration for Muffin (Cinnamon)
         self.set_decorated(False)
@@ -286,7 +286,7 @@ class QuickMenuWindow(Gtk.Window):
             # when it grows (for example when an item is expanded).
             self._pointer_anchor = self._pointer_position() if at_pointer else None
             # Remember where "paste on select" should go, before the menu takes focus.
-            self._paste_target_xid = self.clipboard_manager.get_focused_toplevel_xid()
+            self._paste_target = self.clipboard_manager.get_focused_window()
             if self.search_entry.get_text():
                 self.search_entry.set_text("")
             self.refresh_and_show()
@@ -832,7 +832,7 @@ class QuickMenuWindow(Gtk.Window):
         if copied and self.clipboard_manager.settings.get("paste_on_select"):
             self.clipboard_manager.paste_to_active_window(
                 item_type=item.get("type"),
-                target_xid=self._paste_target_xid,
+                target=self._paste_target,
             )
 
     def _on_toggle_pin(self, item_id):

@@ -12,6 +12,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
 
 from cinnamon_clipboard.core.clipboard import ClipboardManager
+from cinnamon_clipboard.core.history import HistoryStore
 from cinnamon_clipboard.ui.main_window import MainWindow
 
 
@@ -85,23 +86,23 @@ class TestMainWindowPause(unittest.TestCase):
 
 class TestSetHistoryPaused(unittest.TestCase):
     def make_manager(self, save_ok=True):
-        manager = ClipboardManager.__new__(ClipboardManager)
-        manager.settings = FakeSettings()
+        settings = FakeSettings()
         if not save_ok:
-            manager.settings.set = Mock(return_value=False)
-        manager._notify_history_changed = Mock()
-        return manager
+            settings.set = Mock(return_value=False)
+        store = HistoryStore(settings)  # not opened: in memory only
+        store.notify_changed = Mock()
+        return ClipboardManager(settings=settings, backend=object(), store=store)
 
     def test_pause_saves_setting_and_notifies_windows(self):
         manager = self.make_manager()
         self.assertTrue(manager.set_history_paused(True))
         self.assertTrue(manager.is_history_paused())
-        manager._notify_history_changed.assert_called_once_with()
+        manager.store.notify_changed.assert_called_once_with()
 
     def test_failed_save_does_not_notify(self):
         manager = self.make_manager(save_ok=False)
         self.assertFalse(manager.set_history_paused(True))
-        manager._notify_history_changed.assert_not_called()
+        manager.store.notify_changed.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -62,7 +62,7 @@ class FakeSettingsManager:
 class FakeClipboardManager:
     def __init__(self):
         self.apply_max_history = Mock()
-        self._clean_persistent_storage = Mock()
+        self.clean_persistent_storage = Mock()
         self.notify_settings_changed = Mock()
 
 

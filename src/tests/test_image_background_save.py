@@ -14,8 +14,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from cinnamon_clipboard.core import clipboard
-from cinnamon_clipboard.core.clipboard import UNFINISHED_IMAGE_PREFIX, ClipboardManager
+from cinnamon_clipboard.core import history
+from cinnamon_clipboard.core.history import UNFINISHED_IMAGE_PREFIX
 from tests.test_image_duplicate_capture import FakePixbuf, make_manager
 
 
@@ -35,24 +35,24 @@ class TestImageBackgroundSave(unittest.TestCase):
         self.media_dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.media_dir)
         self.manager = make_manager()
-        self.manager.history_mode = "persistent"
-        self.manager.data_media_dir = self.media_dir
-        self.manager._pending_image_saves = set()
+        self.store = self.manager.store
+        self.store.history_mode = "persistent"
+        self.store.data_media_dir = self.media_dir
         # Background saves are started by hand in these tests.
         self.started = []
-        self.manager._start_image_save = lambda pixbuf, path: self.started.append((pixbuf, path))
-        idle = patch.object(clipboard.GLib, "idle_add", side_effect=lambda fn, *args: fn(*args))
+        self.store._start_image_save = lambda pixbuf, path: self.started.append((pixbuf, path))
+        idle = patch.object(history.GLib, "idle_add", side_effect=lambda fn, *args: fn(*args))
         idle.start()
         self.addCleanup(idle.stop)
 
     def copy_image(self, pixbuf):
-        self.manager.clipboard.pixbuf = pixbuf
+        self.manager.backend.pixbuf = pixbuf
         self.manager._process_clipboard_content()
 
     def finish_saves(self):
         started, self.started = self.started, []
         for pixbuf, path in started:
-            self.manager._save_image_worker(pixbuf, path)
+            self.store._save_image_worker(pixbuf, path)
 
     def test_item_is_recorded_before_the_file_is_written(self):
         self.copy_image(SavablePixbuf(b"one"))
@@ -68,7 +68,7 @@ class TestImageBackgroundSave(unittest.TestCase):
         self.assertEqual(Path(item["data_path"]).read_bytes(), b"PNG:one")
         self.assertEqual(os.stat(item["data_path"]).st_mode & 0o777, 0o600)
         self.assertNotIn("pixbuf_original", item)
-        self.assertEqual(self.manager._pending_image_saves, set())
+        self.assertEqual(self.store._pending_image_saves, set())
 
     def test_no_temporary_file_is_left_behind(self):
         self.copy_image(SavablePixbuf(b"one"))
@@ -88,10 +88,10 @@ class TestImageBackgroundSave(unittest.TestCase):
 
     def test_same_image_copied_again_while_being_written_is_saved_once(self):
         self.copy_image(SavablePixbuf(b"one"))
-        self.manager.clipboard.pixbuf = None
-        self.manager.clipboard.text = "something else"
+        self.manager.backend.pixbuf = None
+        self.manager.backend.text = "something else"
         self.manager._process_clipboard_content()
-        self.manager.clipboard.text = None
+        self.manager.backend.text = None
         self.copy_image(SavablePixbuf(b"one"))
 
         self.assertEqual(len(self.started), 1)
@@ -105,10 +105,10 @@ class TestImageBackgroundSave(unittest.TestCase):
     def test_image_already_on_disk_is_not_written_again(self):
         self.copy_image(SavablePixbuf(b"one"))
         self.finish_saves()
-        self.manager.clipboard.pixbuf = None
-        self.manager.clipboard.text = "something else"
+        self.manager.backend.pixbuf = None
+        self.manager.backend.text = "something else"
         self.manager._process_clipboard_content()
-        self.manager.clipboard.text = None
+        self.manager.backend.text = None
 
         self.copy_image(SavablePixbuf(b"one"))
 
@@ -118,7 +118,7 @@ class TestImageBackgroundSave(unittest.TestCase):
     def test_failed_save_removes_the_item_and_notifies(self):
         self.copy_image(SavablePixbuf(b"one", fail=True))
 
-        with self.assertLogs("cinnamon_clipboard.core.clipboard", "ERROR"):
+        with self.assertLogs("cinnamon_clipboard.core.history", "ERROR"):
             self.finish_saves()
 
         self.assertEqual(self.manager.history, [])
@@ -128,12 +128,12 @@ class TestImageBackgroundSave(unittest.TestCase):
     def test_failure_to_create_the_temporary_file_removes_the_item_and_notifies(self):
         self.copy_image(SavablePixbuf(b"one"))
 
-        with patch.object(clipboard.tempfile, "mkstemp", side_effect=OSError("disk full")), \
-                self.assertLogs("cinnamon_clipboard.core.clipboard", "ERROR"):
+        with patch.object(history.tempfile, "mkstemp", side_effect=OSError("disk full")), \
+                self.assertLogs("cinnamon_clipboard.core.history", "ERROR"):
             self.finish_saves()
 
         self.assertEqual(self.manager.history, [])
-        self.assertEqual(self.manager._pending_image_saves, set())
+        self.assertEqual(self.store._pending_image_saves, set())
         self.assertEqual(self.manager.notifications, ["The image could not be saved."])
         self.assertEqual(list(self.media_dir.iterdir()), [])
 
@@ -145,7 +145,7 @@ class TestImageBackgroundSave(unittest.TestCase):
                 release.wait(5)
                 super().savev(*args)
 
-        del self.manager._start_image_save  # use the real background thread
+        del self.store._start_image_save  # use the real background thread
         self.copy_image(SlowPixbuf(b"one"))
         path = self.manager.history[0]["data_path"]
 
@@ -160,7 +160,7 @@ class TestImageBackgroundSave(unittest.TestCase):
         kept = self.media_dir / "10x10_hash.png"
         kept.write_bytes(b"png")
 
-        ClipboardManager._remove_unfinished_image_saves(self.manager)
+        self.store._remove_unfinished_image_saves()
 
         self.assertEqual(list(self.media_dir.iterdir()), [kept])
 
@@ -168,9 +168,9 @@ class TestImageBackgroundSave(unittest.TestCase):
 
 class TestLoadHistoryWithMissingImages(unittest.TestCase):
     def test_image_entry_without_its_file_is_dropped(self):
-        manager = make_manager()
+        store = make_manager().store
         deleted = []
-        manager.db = SimpleNamespace(
+        store.db = SimpleNamespace(
             load_history=lambda limit: [
                 {"id": 1, "type": "image", "data": "", "data_path": "/nonexistent/x.png"},
                 {"id": 2, "type": "text", "data": "kept", "preview": "kept"},
@@ -178,8 +178,8 @@ class TestLoadHistoryWithMissingImages(unittest.TestCase):
             delete_item=deleted.append,
         )
 
-        with self.assertLogs("cinnamon_clipboard.core.clipboard", "WARNING"):
-            items = manager._load_history_from_db()
+        with self.assertLogs("cinnamon_clipboard.core.history", "WARNING"):
+            items = store._load_history_from_db()
 
         self.assertEqual([item["id"] for item in items], [2])
         self.assertEqual(deleted, [1])

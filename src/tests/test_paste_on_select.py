@@ -9,8 +9,10 @@ from unittest.mock import patch
 
 from Xlib import XK, X
 
-from cinnamon_clipboard.core import clipboard
+from cinnamon_clipboard.core import backend_x11
+from cinnamon_clipboard.core.backend_x11 import X11Backend
 from cinnamon_clipboard.core.clipboard import ClipboardManager
+from cinnamon_clipboard.core.history import HistoryStore
 from cinnamon_clipboard.core.settings import SettingsManager
 
 KEYCODES = {
@@ -76,14 +78,13 @@ MENU = FakeWindow(300, parent=ROOT)            # the quick menu itself
 
 
 def make_manager(disp, **settings):
-    manager = ClipboardManager.__new__(ClipboardManager)
-    manager.x11_file_clipboard = SimpleNamespace(display=disp)
     values = {**SettingsManager.DEFAULTS, **settings}
-    manager.settings = SimpleNamespace(get=values.get)
-    return manager
+    fake_settings = SimpleNamespace(get=values.get)
+    backend = X11Backend(clipboard=object(), file_clipboard=SimpleNamespace(display=disp))
+    return ClipboardManager(settings=fake_settings, backend=backend, store=HistoryStore(fake_settings))
 
 
-def run_paste(manager, target_xid, item_type="text"):
+def run_paste(manager, target, item_type="text"):
     """Run paste_to_active_window with GLib timers executed immediately; return the keys sent."""
     sent = []
     timers = []
@@ -95,9 +96,9 @@ def run_paste(manager, target_xid, item_type="text"):
     def fake_fake_input(disp, event_type, keycode):
         sent.append((event_type, keycode))
 
-    with patch.object(clipboard.GLib, "timeout_add", side_effect=fake_timeout_add), \
-            patch.object(clipboard.xtest, "fake_input", side_effect=fake_fake_input):
-        manager.paste_to_active_window(item_type=item_type, target_xid=target_xid)
+    with patch.object(backend_x11.GLib, "timeout_add", side_effect=fake_timeout_add), \
+            patch.object(backend_x11.xtest, "fake_input", side_effect=fake_fake_input):
+        manager.paste_to_active_window(item_type=item_type, target=target)
         while timers:
             timers.pop(0)()
     return sent
@@ -114,13 +115,13 @@ CTRL_V = [
 class TestToplevelXid(unittest.TestCase):
     def test_child_window_resolves_to_its_toplevel(self):
         manager = make_manager(FakeDisplay([TARGET_CHILD]))
-        self.assertEqual(manager.get_focused_toplevel_xid(), TARGET.id)
+        self.assertEqual(manager.get_focused_window(), TARGET.id)
 
     def test_no_application_window_gives_none(self):
         # No focus (0), PointerRoot (1) and the root window itself.
         for focus in (0, 1, ROOT):
             manager = make_manager(FakeDisplay([focus]))
-            self.assertIsNone(manager.get_focused_toplevel_xid(), focus)
+            self.assertIsNone(manager.get_focused_window(), focus)
 
 
 class TestPasteOnSelect(unittest.TestCase):

@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from cinnamon_clipboard.core.backend_x11 import X11Backend
 from cinnamon_clipboard.core.clipboard import ClipboardManager
 from cinnamon_clipboard.core.database import (
     HistoryDatabase,
@@ -162,10 +163,9 @@ class FakeDisplay:
 
 
 def make_manager(owner, focus, ignored_apps):
-    manager = ClipboardManager.__new__(ClipboardManager)
-    manager.x11_file_clipboard = SimpleNamespace(display=FakeDisplay(owner, focus))
-    manager.settings = SimpleNamespace(get=lambda key: ignored_apps)
-    return manager
+    backend = X11Backend(clipboard=object(), file_clipboard=SimpleNamespace(display=FakeDisplay(owner, focus)))
+    settings = SimpleNamespace(get=lambda key: ignored_apps)
+    return ClipboardManager(settings=settings, backend=backend, store=SimpleNamespace())
 
 
 class TestIgnoredApps(unittest.TestCase):

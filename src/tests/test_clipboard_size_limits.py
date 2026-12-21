@@ -20,7 +20,7 @@ from tests.test_image_duplicate_capture import FakePixbuf, make_manager
 class TestTextSizeLimit(unittest.TestCase):
     def test_text_over_the_limit_is_skipped_with_one_notification(self):
         manager = make_manager(max_text_length=100)
-        manager.clipboard.text = "x" * 101
+        manager.backend.text = "x" * 101
 
         manager._process_clipboard_content()
         manager._process_clipboard_content()
@@ -32,7 +32,7 @@ class TestTextSizeLimit(unittest.TestCase):
 
     def test_text_at_the_limit_is_recorded(self):
         manager = make_manager(max_text_length=100)
-        manager.clipboard.text = "x" * 100
+        manager.backend.text = "x" * 100
 
         manager._process_clipboard_content()
 
@@ -41,7 +41,7 @@ class TestTextSizeLimit(unittest.TestCase):
 
     def test_too_large_text_does_not_keep_a_copy_in_the_signature(self):
         manager = make_manager(max_text_length=100)
-        manager.clipboard.text = "x" * 10_000
+        manager.backend.text = "x" * 10_000
 
         manager._process_clipboard_content()
 
@@ -49,11 +49,11 @@ class TestTextSizeLimit(unittest.TestCase):
 
     def test_text_copied_again_after_a_skipped_one_is_recorded(self):
         manager = make_manager(max_text_length=100)
-        manager.clipboard.text = "small"
+        manager.backend.text = "small"
         manager._process_clipboard_content()
-        manager.clipboard.text = "x" * 101
+        manager.backend.text = "x" * 101
         manager._process_clipboard_content()
-        manager.clipboard.text = "small"
+        manager.backend.text = "small"
         manager._process_clipboard_content()
 
         self.assertEqual([item["data"] for item in manager.history], ["small", "small"])
@@ -64,8 +64,8 @@ class TestImageSizeLimit(unittest.TestCase):
         manager = make_manager(max_image_pixels=100)
         pixbuf = FakePixbuf(b"unused", width=11, height=10)
         pixbuf.get_pixels = lambda: self.fail("pixels of a too large image were read")
-        manager.clipboard.pixbuf = pixbuf
-        manager.clipboard.text = "text form"
+        manager.backend.pixbuf = pixbuf
+        manager.backend.text = "text form"
 
         manager._process_clipboard_content()
         manager._process_clipboard_content()
@@ -76,7 +76,7 @@ class TestImageSizeLimit(unittest.TestCase):
 
     def test_image_at_the_limit_is_recorded(self):
         manager = make_manager(max_image_pixels=100)
-        manager.clipboard.pixbuf = FakePixbuf(b"pixels", width=10, height=10)
+        manager.backend.pixbuf = FakePixbuf(b"pixels", width=10, height=10)
 
         manager._process_clipboard_content()
 

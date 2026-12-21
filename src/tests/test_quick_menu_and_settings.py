@@ -121,7 +121,7 @@ class TestSettingsAndQuickMenu(unittest.TestCase):
 
     def test_auto_paste_targets_window_focused_before_menu_opened(self):
         cm = self._make_mock_clipboard_manager()
-        cm.get_focused_toplevel_xid.return_value = 4242
+        cm.get_focused_window.return_value = 4242
         menu = QuickMenuWindow(cm)
         menu.toggle_window()
 
@@ -130,7 +130,7 @@ class TestSettingsAndQuickMenu(unittest.TestCase):
         event.state = Gdk.ModifierType(0)
 
         menu._on_key_press(menu, event)
-        self.assertEqual(cm.paste_to_active_window.call_args.kwargs.get("target_xid"), 4242)
+        self.assertEqual(cm.paste_to_active_window.call_args.kwargs.get("target"), 4242)
         menu.destroy()
 
     def test_list_height_scales_with_screen(self):
