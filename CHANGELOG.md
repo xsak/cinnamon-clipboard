@@ -11,6 +11,9 @@
 - The clipboard code is split into a history store and one backend per session type (X11, Wayland). X11 sessions work as before.
 - The main window and the quick menu build their text previews from the start of a text only, and the quick menu searches each item once per typed key instead of four times. Long texts no longer slow down showing and searching the history.
 
+### Fixed
+- Windows of the installed app were named "app.py": dialogs without a title showed it, and the window class did not match the desktop file, so the panel could not tell the windows belong to the Cinnamon Clipboard launcher. They are now named Cinnamon Clipboard.
+
 ## [1.3.7] - 2026-12-21
 
 ### Added

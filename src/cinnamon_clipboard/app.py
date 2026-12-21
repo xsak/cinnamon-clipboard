@@ -12,6 +12,15 @@ import logging
 logger = logging.getLogger(__name__)
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib
+
+# Started as "python3 -m cinnamon_clipboard.app", GTK would name the program and its
+# windows "app.py" (dialog titles, the X11 window class). The name is set before Gtk
+# is imported, which starts GTK.
+GLib.set_prgname("cinnamon-clipboard")
+GLib.set_application_name("Cinnamon Clipboard")
+
 try:
     gi.require_version("Keybinder", "3.0")
     from gi.repository import Keybinder
@@ -19,7 +28,11 @@ try:
 except Exception:
     KEYBINDER_AVAILABLE = False
 
-from gi.repository import GLib, Gtk, Gio
+from gi.repository import Gio, Gtk
+
+# Starting GTK sets the class from the name; it must match StartupWMClass in the
+# desktop file, so that the panel knows the windows belong to the launcher.
+Gdk.set_program_class("CinnamonClipboard")
 
 from .i18n import _
 from ._version import __version__
