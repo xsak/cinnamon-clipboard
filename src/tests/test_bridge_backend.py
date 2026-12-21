@@ -44,6 +44,7 @@ class FakeClient:
         self.calls = []
         self.focused = []
         self.failing = set()
+        self.pointer_state = (10, 20, 0, (0, 0, 1920, 1040))
 
     def emit(self, mimes=None, text="", own=False, status="ok", serial=1):
         mimes = tuple(self.formats) if mimes is None else tuple(mimes)
@@ -71,6 +72,13 @@ class FakeClient:
 
     def focused_window(self):
         return list(self.focused)
+
+    def pointer(self):
+        self._call("PointerPosition")
+        return self.pointer_state
+
+    def place_window(self, title, x, y):
+        self._call("PlaceWindow", title, x, y)
 
 
 class FakeFileClipboard:
@@ -165,7 +173,7 @@ class TestBridgeClientVersion(unittest.TestCase):
         return client
 
     def test_current_bridge_is_used(self):
-        client = self.make_client({"bridge": "0.6", "file_dir": "/run/user/1/x"})
+        client = self.make_client({"bridge": "0.7", "file_dir": "/run/user/1/x"})
         seen = []
         client.on_availability = seen.append
         client._on_name_appeared(None, None, None)
@@ -174,14 +182,14 @@ class TestBridgeClientVersion(unittest.TestCase):
         self.assertEqual(seen, [True])
 
     def test_older_bridge_is_refused(self):
-        client = self.make_client({"bridge": "0.5", "file_dir": "/run/user/1/x"})
+        client = self.make_client({"bridge": "0.6", "file_dir": "/run/user/1/x"})
         with self.assertLogs("cinnamon_clipboard.core.bridge", "WARNING"):
             client._on_name_appeared(None, None, None)
         self.assertFalse(client.available)
-        self.assertIn("0.6 or later", client.problem)
+        self.assertIn("0.7 or later", client.problem)
 
     def test_vanishing_bridge_is_reported(self):
-        client = self.make_client({"bridge": "0.6"})
+        client = self.make_client({"bridge": "0.7"})
         client._on_name_appeared(None, None, None)
         seen = []
         client.on_availability = seen.append
@@ -317,39 +325,77 @@ class TestOwnChanges(BridgeTestCase):
 
 
 class TestPaste(BridgeTestCase):
-    def run_paste(self, focus_sequence):
-        """Paste with the focus changing as given, one entry per try."""
-        tries = iter(focus_sequence)
-        last = [focus_sequence[-1]]
+    MENU = ("cinnamon-clipboard", "", "wayland", "", "menu", "9")
+    KITTY = ("kitty", "kitty", "wayland", "", "~", "7")
 
-        def focused():
-            last[0] = next(tries, last[0])
-            return last[0]
+    def run_paste(self, focus_sequence, modifier_sequence=(0,)):
+        """Paste with the focus and the held modifiers changing as given, one entry per try."""
+        def stepper(sequence):
+            values = iter(sequence)
+            last = [sequence[-1]]
 
+            def step():
+                last[0] = next(values, last[0])
+                return last[0]
+            return step
+
+        focused = stepper(focus_sequence)
+        modifiers = stepper(list(modifier_sequence))
         self.client.focused_window = focused
+        self.client.pointer = lambda: (0, 0, modifiers(), (0, 0, 100, 100))
         pending = []
-        fake_glib = SimpleNamespace(timeout_add=lambda _ms, fn: pending.append(fn))
-        with patch.object(backend_bridge, "GLib", fake_glib):
+        with patch.object(backend_bridge.GLib, "timeout_add", lambda _ms, fn: pending.append(fn)):
             self.backend.paste("7", lambda names: "<Ctrl><Shift>v" if "kitty" in names else "<Ctrl>v")
+            tries = 0
             while pending:
+                tries += 1
                 pending.pop(0)()
+        return tries
+
+    def sent_keys(self):
+        return [call for call in self.client.calls if call[0] == "SendKeys"]
 
     def test_pastes_once_the_target_has_the_focus(self):
-        menu = ["cinnamon-clipboard", "", "wayland", "", "menu", "9"]
-        kitty = ["kitty", "kitty", "wayland", "", "~", "7"]
-        self.run_paste([menu, menu, kitty])
-        self.assertEqual(self.client.calls, [("SendKeys", "<Ctrl><Shift>v")])
+        self.run_paste([self.MENU, self.MENU, self.KITTY])
+        self.assertEqual(self.sent_keys(), [("SendKeys", "<Ctrl><Shift>v")])
 
     def test_gives_up_if_the_focus_does_not_return(self):
-        other = ["gedit", "", "wayland", "", "x", "8"]
-        self.run_paste([other])
-        self.assertEqual(self.client.calls, [])
+        self.run_paste([["gedit", "", "wayland", "", "x", "8"]])
+        self.assertEqual(self.sent_keys(), [])
+
+    def test_waits_for_held_modifiers(self):
+        alt, num_lock = 0x8, 0x10
+        tries = self.run_paste([self.KITTY], [alt, alt, num_lock])
+        self.assertEqual(self.sent_keys(), [("SendKeys", "<Ctrl><Shift>v")])
+        self.assertEqual(tries, 3)
+
+    def test_does_not_paste_while_a_modifier_stays_held(self):
+        self.run_paste([self.KITTY], [0x4])
+        self.assertEqual(self.sent_keys(), [])
 
     def test_focused_window_is_the_bridge_id(self):
         self.client.focused = ["a", "b", "x11", "", "t", "12"]
         self.assertEqual(self.backend.focused_window(), "12")
         self.client.available = False
         self.assertIsNone(self.backend.focused_window())
+
+
+class TestPointerAndPlacement(BridgeTestCase):
+    def test_pointer_and_placement_go_to_the_bridge(self):
+        self.assertEqual(self.backend.pointer(), self.client.pointer_state)
+        self.assertTrue(self.backend.place_window("menu", 5, 6))
+        self.assertEqual(self.client.calls[-1], ("PlaceWindow", "menu", 5, 6))
+
+    def test_nothing_without_the_bridge(self):
+        self.client.available = False
+        self.assertIsNone(self.backend.pointer())
+        self.assertFalse(self.backend.place_window("menu", 5, 6))
+        self.assertEqual(self.client.calls, [])
+
+    def test_failures_are_not_fatal(self):
+        self.client.failing = {"PointerPosition", "PlaceWindow"}
+        self.assertIsNone(self.backend.pointer())
+        self.assertFalse(self.backend.place_window("menu", 5, 6))
 
 
 class TestManagerOnWayland(BridgeTestCase):
@@ -378,6 +424,17 @@ class TestManagerOnWayland(BridgeTestCase):
         self.manager.is_self_copying = True
         self.process(mimes=["text/plain"], text="second")
         self.assertEqual(self.texts(), ["second", "first"])
+
+    def test_manager_passes_pointer_and_placement_on(self):
+        self.assertTrue(self.manager.uses_bridge)
+        self.assertEqual(self.manager.pointer_position(), self.client.pointer_state)
+        self.assertTrue(self.manager.place_window("menu", 1, 2))
+
+    def test_x11_manager_has_neither(self):
+        manager = ClipboardManager(settings=self.manager.settings, backend=SimpleNamespace(), store=self.manager.store)
+        self.assertFalse(manager.uses_bridge)
+        self.assertIsNone(manager.pointer_position())
+        self.assertFalse(manager.place_window("menu", 1, 2))
 
     def test_missing_bridge_is_reported(self):
         self.client.available = False

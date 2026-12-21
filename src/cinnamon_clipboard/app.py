@@ -32,19 +32,47 @@ from .ui.welcome_window import WelcomeWindow
 
 from .ui.about_window import AboutWindow
 from .ui.preferences_window import PreferencesWindow
+from .core.cinnamon_keybinding import CinnamonShortcut
 from .core.clipboard import ClipboardManager
 from .ui.main_window import MainWindow
 from .ui.menu_window import QuickMenuWindow
 from .ui.tray import TrayIcon
 
 
+APPLICATION_ID = "com.github.vaider13.CinnamonClipboard"
+APPLICATION_PATH = "/com/github/vaider13/CinnamonClipboard"
+
+
+def open_menu_in_running_instance():
+    """Ask a running Cinnamon Clipboard to open its quick menu; False if none runs."""
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        owner = bus.call_sync(
+            "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+            "NameHasOwner", GLib.Variant("(s)", (APPLICATION_ID,)), None,
+            Gio.DBusCallFlags.NONE, 2000, None,
+        )
+        if not owner.unpack()[0]:
+            return False
+        bus.call_sync(
+            APPLICATION_ID, APPLICATION_PATH, "org.gtk.Actions", "Activate",
+            GLib.Variant("(sava{sv})", ("show-menu", [], {})), None,
+            Gio.DBusCallFlags.NONE, 2000, None,
+        )
+        return True
+    except GLib.Error as e:
+        logger.warning("Could not reach the running Cinnamon Clipboard: %s", e.message)
+        return False
+
+
 class ClipboardApp(Gtk.Application):
     """Main Cinnamon Clipboard application in GTK3."""
 
-    def __init__(self):
-        super().__init__(
-            application_id="com.github.vaider13.CinnamonClipboard"
-        )
+    def __init__(self, open_menu=False):
+        super().__init__(application_id=APPLICATION_ID)
+        # Started with --menu: open the quick menu once the app is ready.
+        self._open_menu_when_ready = open_menu
+        self._cinnamon_shortcut = None
         self.clipboard_manager = None
         self.tray_icon = None
         self.main_window = None
@@ -159,7 +187,23 @@ class ClipboardApp(Gtk.Application):
         self._setup_global_shortcut(shortcut_str)
 
     def _setup_global_shortcut(self, shortcut_str):
-        """Register or update the global keyboard shortcut with Keybinder safely."""
+        """Register or update the global keyboard shortcut.
+
+        On X11 the app grabs it itself (Keybinder). On Wayland it cannot: there the
+        shortcut is a Cinnamon custom shortcut that runs `cinnamon-clipboard --menu`.
+        """
+        if self._cinnamon_shortcut is None:
+            self._cinnamon_shortcut = CinnamonShortcut()
+        if self.clipboard_manager is not None and self.clipboard_manager.uses_bridge:
+            if shortcut_str:
+                self._cinnamon_shortcut.set(shortcut_str)
+            else:
+                self._cinnamon_shortcut.remove()
+            self.current_shortcut = shortcut_str or None
+            return
+        # Left by a Wayland session: with Keybinder it would open the menu twice.
+        self._cinnamon_shortcut.remove()
+
         if not KEYBINDER_AVAILABLE:
             logger.warning("gir1.2-keybinder-3.0 is not installed. Global shortcut disabled.")
             return
@@ -207,6 +251,17 @@ class ClipboardApp(Gtk.Application):
     def _on_shortcut_triggered(self, keystring, user_data):
         """Callback executed when the global key combination is pressed."""
         logger.debug("Global shortcut triggered: %s", keystring)
+        self._toggle_menu_at_pointer()
+
+    def _on_show_menu(self, action, parameter):
+        """The show-menu action: `cinnamon-clipboard --menu`, the shortcut on Wayland."""
+        if self.quick_menu is None:
+            self._open_menu_when_ready = True
+            self.activate()
+        else:
+            self._toggle_menu_at_pointer()
+
+    def _toggle_menu_at_pointer(self):
         if self.quick_menu:
             # Opened with the keyboard: at the mouse pointer, not at the panel icon.
             GLib.idle_add(self.quick_menu.toggle_window, True)
@@ -219,6 +274,10 @@ class ClipboardApp(Gtk.Application):
             GLib.VariantType.new("s"),
         )
         action.connect("activate", self._on_view_release)
+        self.add_action(action)
+
+        action = Gio.SimpleAction.new("show-menu", None)
+        action.connect("activate", self._on_show_menu)
         self.add_action(action)
 
     def _on_view_release(self, action, parameter):
@@ -322,6 +381,10 @@ class ClipboardApp(Gtk.Application):
         if not getattr(self, "_clipboard_monitoring_started", False):
             self.clipboard_manager.connect_to_changes()
             self._clipboard_monitoring_started = True
+
+        if self._open_menu_when_ready:
+            self._open_menu_when_ready = False
+            self._toggle_menu_at_pointer()
         if (
             not PACKAGE_MANAGED
             and self.clipboard_manager.settings.get("check_updates")
@@ -402,9 +465,16 @@ def main():
         action="version",
         version=f"Cinnamon Clipboard {__version__}",
     )
-    parser.parse_args()
+    parser.add_argument(
+        "--menu",
+        action="store_true",
+        help=_("open the quick menu at the mouse pointer, starting Cinnamon Clipboard if needed"),
+    )
+    args = parser.parse_args()
 
-    app = ClipboardApp()
+    if args.menu and open_menu_in_running_instance():
+        return 0
+    app = ClipboardApp(open_menu=args.menu)
     return app.run(None)
 
 

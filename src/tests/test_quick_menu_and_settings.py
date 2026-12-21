@@ -50,6 +50,7 @@ class TestSettingsAndQuickMenu(unittest.TestCase):
             {"id": 3, "type": "text", "data": "third alpha", "preview": "third alpha", "pinned": False},
         ]
         cm.copy_item_to_system.return_value = True
+        cm.uses_bridge = False  # X11 unless a test says otherwise
         return cm
 
     def test_settings_defaults_and_validation(self):
@@ -184,6 +185,43 @@ class TestSettingsAndQuickMenu(unittest.TestCase):
         width = menu.get_allocated_width()
         height = menu.get_preferred_height()[1]
         return menu, monitor, move.call_args.args, width, height
+
+    def _open_at_pointer_on_wayland(self, pointer, area):
+        """Open the menu with the shortcut on Wayland, where the bridge places it."""
+        cm = self._make_mock_clipboard_manager()
+        cm.uses_bridge = True
+        cm.pointer_position.return_value = (*pointer, 0, area)
+        menu = QuickMenuWindow(cm)
+        self.addCleanup(menu.destroy)
+        menu.toggle_window(at_pointer=True)
+        return menu, cm
+
+    def test_wayland_menu_is_placed_by_the_bridge_at_the_pointer(self):
+        menu, cm = self._open_at_pointer_on_wayland((500, 300), (0, 0, 1920, 1040))
+        title, x, y = cm.place_window.call_args.args
+        self.assertEqual((title, x, y), (menu.get_title(), 500, 300))
+
+    def test_wayland_menu_keeps_to_the_work_area_the_bridge_reports(self):
+        # The bridge knows the panels; GTK does not on Wayland.
+        menu, cm = self._open_at_pointer_on_wayland((1900, 1035), (0, 0, 1920, 1040))
+        _title, x, y = cm.place_window.call_args.args
+        self.assertLessEqual(x + menu.get_allocated_width(), 1920)
+        self.assertLessEqual(y + menu.get_preferred_height()[1], 1040)
+
+    def test_wayland_menu_is_not_a_dropdown_popup(self):
+        menu, _cm = self._open_at_pointer_on_wayland((500, 300), (0, 0, 1920, 1040))
+        self.assertNotEqual(menu.get_type_hint(), Gdk.WindowTypeHint.DROPDOWN_MENU)
+        event = Gdk.Event.new(Gdk.EventType.BUTTON_PRESS)
+        event.x_root, event.y_root = 5000, 5000
+        self.assertFalse(menu._on_button_press(menu, event))
+        self.assertTrue(menu.get_visible())
+
+    def test_wayland_menu_does_not_grab_the_seat(self):
+        # A grab takes the keyboard focus away from the menu on Wayland, closing it.
+        menu, _cm = self._open_at_pointer_on_wayland((500, 300), (0, 0, 1920, 1040))
+        with patch.object(Gdk.Seat, "grab") as grab:
+            self.assertFalse(menu._grab_seat())
+        grab.assert_not_called()
 
     def test_shortcut_opens_menu_at_pointer(self):
         _menu, _monitor, position, _w, _h = self._open_at_pointer((500, 300))

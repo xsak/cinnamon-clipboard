@@ -46,6 +46,9 @@ IMAGE_RETRY_S = 0.2
 PASTE_RETRIES = 20
 PASTE_RETRY_MS = 25
 PASTE_FIRST_TRY_MS = 80
+# Clutter modifier bits the user may still hold after choosing an item: Shift,
+# Control, Alt (Mod1), Mod4, Super, Hyper and Meta. Caps Lock and Num Lock are left out.
+HELD_MODIFIERS = 0x1 | 0x4 | 0x8 | 0x40 | (1 << 26) | (1 << 27) | (1 << 28)
 
 
 def default_file_clipboard():
@@ -65,6 +68,8 @@ class BridgeBackend:
 
     Windows are identified by the window id the bridge reports (a string).
     """
+
+    kind = "bridge"
 
     def __init__(self, client=None, file_clipboard_factory=default_file_clipboard, gtk_clipboard=None):
         self.client = client if client is not None else BridgeClient()
@@ -310,6 +315,27 @@ class BridgeBackend:
             logger.debug("Could not get the focused window: %s", e.message)
             return []
 
+    def pointer(self):
+        """(x, y, modifiers, work area under the pointer), or None without the bridge."""
+        if not self.available:
+            return None
+        try:
+            return self.client.pointer()
+        except GLib.Error as e:
+            logger.debug("Could not get the pointer position: %s", e.message)
+            return None
+
+    def place_window(self, title, x, y):
+        """Move one of our windows and focus it: a Wayland window cannot move itself."""
+        if not self.available:
+            return False
+        try:
+            self.client.place_window(title, x, y)
+            return True
+        except GLib.Error as e:
+            logger.debug("Could not place the window %r: %s", title, e.message)
+            return False
+
     def focused_window(self):
         """The id of the window that has keyboard focus, or None."""
         info = self._focused_info()
@@ -318,22 +344,26 @@ class BridgeBackend:
     def paste(self, target, shortcut_for):
         """Type a paste shortcut in the target window once it has focus again.
 
-        The same contract as X11Backend.paste, except that held keys are not
-        checked: the bridge cannot tell yet.
+        The same contract as X11Backend.paste, except that only held modifier keys
+        are waited for: the bridge cannot tell whether Enter is still held.
         """
         state = {"retries": 0}
 
         def try_paste():
             info = self._focused_info()
-            if len(info) <= 5 or info[5] != target:
+            pointer = self.pointer()
+            keys_held = pointer is not None and pointer[2] & HELD_MODIFIERS
+            if keys_held or len(info) <= 5 or info[5] != target:
                 if state["retries"] < PASTE_RETRIES and self.available:
                     state["retries"] += 1
                     GLib.timeout_add(PASTE_RETRY_MS, try_paste)
                 else:
-                    logger.debug("Paste on select cancelled: focus did not return to the target window")
+                    logger.debug("Paste on select cancelled: focus did not return to the target "
+                                 "window, or a modifier key stayed held")
                 return False
             names = window_class_names(name for name in (info[0], info[1], info[3]) if name)
             shortcut = shortcut_for(names)
+            logger.debug("Pasting with %s into window %s", shortcut, target)
             try:
                 self.client.send_keys(shortcut, 0)
             except GLib.Error as e:

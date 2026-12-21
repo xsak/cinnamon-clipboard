@@ -46,14 +46,22 @@ class QuickMenuWindow(Gtk.Window):
         # Pointer position the menu opens at when it was opened with the
         # keyboard shortcut; None when it opens next to the panel icon.
         self._pointer_anchor = None
+        # On Wayland: the work area under the pointer, from the bridge.
+        self._pointer_area = None
         self._paste_target = None
+        # On Wayland a window cannot move itself: the bridge places the menu by its title.
+        self._placed_by_bridge = clipboard_manager.uses_bridge
+        self.set_title(_("Cinnamon Clipboard quick menu"))
 
         # Configuration for Muffin (Cinnamon)
         self.set_decorated(False)
         self.set_resizable(False)
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
-        self.set_type_hint(Gdk.WindowTypeHint.DROPDOWN_MENU)
+        if not self._placed_by_bridge:
+            # On Wayland GTK would try to open a dropdown menu as a popup of another
+            # window of the app, and fail.
+            self.set_type_hint(Gdk.WindowTypeHint.DROPDOWN_MENU)
         self.set_keep_above(True)
 
         self._menu_width = MENU_WIDTHS[0]
@@ -284,6 +292,7 @@ class QuickMenuWindow(Gtk.Window):
         else:
             # Fixed when the menu opens, so it does not follow the pointer
             # when it grows (for example when an item is expanded).
+            self._pointer_area = None
             self._pointer_anchor = self._pointer_position() if at_pointer else None
             # Remember where "paste on select" should go, before the menu takes focus.
             self._paste_target = self.clipboard_manager.get_focused_window()
@@ -333,7 +342,9 @@ class QuickMenuWindow(Gtk.Window):
         """Close the menu when the pointer is clicked outside the menu window."""
         window = self.get_window()
 
-        if window is None:
+        if window is None or self._placed_by_bridge:
+            # On Wayland clicks outside go to other windows, and positions are not
+            # global: closing on focus loss is enough.
             return False
 
         win_x, win_y = self.get_position()
@@ -350,9 +361,16 @@ class QuickMenuWindow(Gtk.Window):
 
         return False
 
-    @staticmethod
-    def _pointer_position():
+    def _pointer_position(self):
         """Return the mouse pointer position in root coordinates, or None."""
+        if self._placed_by_bridge:
+            # A Wayland window cannot see the pointer outside itself: ask the bridge.
+            pointer = self.clipboard_manager.pointer_position()
+            if pointer is None:
+                return None
+            x, y, _modifiers, area = pointer
+            self._pointer_area = area
+            return x, y
         display = Gdk.Display.get_default()
         seat = display.get_default_seat() if display else None
         pointer = seat.get_pointer() if seat else None
@@ -379,7 +397,11 @@ class QuickMenuWindow(Gtk.Window):
     def _move_to_pointer(self, x, y):
         """Open the menu at the pointer: below and to the right of it where it fits."""
         # The work area leaves out panels, so the menu never covers them.
-        area = self._monitor().get_workarea()
+        if self._pointer_area is not None:
+            area = Gdk.Rectangle()
+            area.x, area.y, area.width, area.height = self._pointer_area
+        else:
+            area = self._monitor().get_workarea()
         _, req_height = self.get_preferred_height()
         win_w = max(self.get_allocated_width(), self.get_preferred_width()[0], self._menu_width)
 
@@ -396,7 +418,7 @@ class QuickMenuWindow(Gtk.Window):
 
         pos_x = max(area.x, min(pos_x, area.x + area.width - win_w))
         pos_y = max(area.y, min(pos_y, area.y + area.height - win_h))
-        self.move(pos_x, pos_y)
+        self._move(pos_x, pos_y)
 
     def _update_position(self):
         """Place the menu at the pointer, or next to the panel icon according to the panel."""
@@ -437,7 +459,7 @@ class QuickMenuWindow(Gtk.Window):
         if self.panel_x is None or self.panel_y is None:
             pos_x = monitor_geom.x + monitor_geom.width - win_w - 15
             pos_y = monitor_geom.y + monitor_geom.height - win_h - 50
-            self.move(pos_x, pos_y)
+            self._move(pos_x, pos_y)
 
             return
 
@@ -471,7 +493,13 @@ class QuickMenuWindow(Gtk.Window):
         pos_x = max(monitor_geom.x, min(pos_x, monitor_geom.x + monitor_geom.width - win_w))
         pos_y = max(monitor_geom.y, min(pos_y, monitor_geom.y + monitor_geom.height - win_h))
 
-        self.move(pos_x, pos_y)
+        self._move(pos_x, pos_y)
+
+    def _move(self, x, y):
+        """Move the menu; on Wayland through the bridge, which also gives it the focus."""
+        self.move(x, y)
+        if self._placed_by_bridge:
+            self.clipboard_manager.place_window(self.get_title(), int(x), int(y))
 
     def _apply_menu_width(self):
         """Use the width chosen in Preferences, limited to the screen width."""
@@ -592,7 +620,9 @@ class QuickMenuWindow(Gtk.Window):
 
     def _grab_seat(self):
         """Attempts to grab the Seat (pointer and keyboard). Returns True to retry if captured."""
-        if not self.get_visible():
+        if not self.get_visible() or self._placed_by_bridge:
+            # On Wayland a grab takes the keyboard focus away from the menu, which then
+            # closes at once; the bridge has given it the focus already.
             return False
 
         window = self.get_window()

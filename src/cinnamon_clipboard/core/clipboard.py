@@ -64,6 +64,11 @@ class ClipboardManager:
     def history_mode(self):
         return self.store.history_mode
 
+    @property
+    def uses_bridge(self):
+        """Whether this is a Wayland session, where the bridge extension does what X11 allows."""
+        return getattr(self.backend, "kind", "x11") == "bridge"
+
     # ---- listeners and settings --------------------------------------------------
 
     def add_history_listener(self, callback):
@@ -331,6 +336,19 @@ class ClipboardManager:
 
         self.is_self_copying = self.backend.set_files(available_paths)
         return self.is_self_copying
+
+    def pointer_position(self):
+        """On Wayland: (x, y, modifiers, work area under the pointer), or None.
+
+        A Wayland window cannot find out where the pointer is; on X11 GDK can, so None.
+        """
+        pointer = getattr(self.backend, "pointer", None)
+        return pointer() if pointer is not None else None
+
+    def place_window(self, title, x, y):
+        """On Wayland: move our window with this title to (x, y); False if that is not possible."""
+        place = getattr(self.backend, "place_window", None)
+        return place(title, x, y) if place is not None else False
 
     def get_focused_window(self):
         """The window that has keyboard focus now, to paste into later (see paste_to_active_window)."""

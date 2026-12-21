@@ -100,6 +100,8 @@ class X11Backend:
     Windows are identified by their top-level X11 window id.
     """
 
+    kind = "x11"
+
     def __init__(self, clipboard=None, file_clipboard=None):
         self.clipboard = clipboard if clipboard is not None else Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         self.file_clipboard = file_clipboard if file_clipboard is not None else X11FileClipboard()

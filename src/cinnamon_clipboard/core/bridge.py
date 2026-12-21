@@ -23,8 +23,8 @@ OBJECT_PATH = "/io/github/xsak/CinnamonClipboard/Bridge"
 INTERFACE = "io.github.xsak.CinnamonClipboard.Bridge1"
 EXTENSION_UUID = "cinnamon-clipboard-bridge@xsak"
 
-# The oldest bridge this version of the app works with (window ids in FocusedWindow).
-MIN_BRIDGE_VERSION = (0, 6)
+# The oldest bridge this version of the app works with (PointerPosition, PlaceWindow).
+MIN_BRIDGE_VERSION = (0, 7)
 
 CALL_TIMEOUT_MS = 5000
 # The bridge gives up on a read after 10 s itself.
@@ -160,3 +160,12 @@ class BridgeClient:
 
     def mimetypes(self):
         return list(self.call("GetMimetypes")[0])
+
+    def pointer(self):
+        """(x, y, modifiers, (x, y, width, height) of the work area under the pointer)."""
+        x, y, modifiers, area_x, area_y, area_width, area_height = self.call("PointerPosition")
+        return x, y, modifiers, (area_x, area_y, area_width, area_height)
+
+    def place_window(self, title, x, y):
+        """Move this process's window with this title to (x, y) and focus it, now or once shown."""
+        self.call("PlaceWindow", GLib.Variant("(sii)", (title, x, y)))
