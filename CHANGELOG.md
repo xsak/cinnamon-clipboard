@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.7] - 2026-12-21
+
+### Added
+- Velocitty, the terminal of Linux Mint 27, is in the default "Terminal applications" list, so text and files are pasted into it with Ctrl+Shift+V. If you changed the list, add `velocitty` yourself.
+
+### Changed
+- A paste shortcut in `config.json` that cannot be typed (for example `<Meta>v`) now falls back to Ctrl+Shift+V instead of Ctrl+V, which a terminal inserts as a control character.
+
 ## [1.3.6] - 2026-12-20
 
 ### Fixed
