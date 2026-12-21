@@ -531,3 +531,6 @@ msgstr "Agora não"
 
 msgid "Turn on"
 msgstr "Ativar"
+
+msgid "Too many files were copied to save them in the history."
+msgstr "Foram copiados arquivos demais para salvá-los no histórico."

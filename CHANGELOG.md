@@ -5,9 +5,11 @@
 ### Added
 - Cinnamon's Wayland session is supported. The app works there through the Cinnamon Clipboard bridge, a Cinnamon extension that comes with it. It records copies of text, images and files, pastes automatically, and opens the quick menu at the pointer. On the first start in a Wayland session, the app offers to turn the extension on. See "Wayland sessions" in the README.
 - `cinnamon-clipboard --menu` opens the quick menu of the running app, or starts the app with the menu open. On Wayland the global shortcut is a Cinnamon custom shortcut that runs it.
+- A copy of more than 10,000 files is not recorded, and a notification says so: the app looks up every copied file on disk while it waits, which took 0.2 s for 50,000 files on a fast disk, and much longer on a slow or network drive. The limit can be changed with `max_files` in `config.json`.
 
 ### Changed
 - The clipboard code is split into a history store and one backend per session type (X11, Wayland). X11 sessions work as before.
+- The main window and the quick menu build their text previews from the start of a text only, and the quick menu searches each item once per typed key instead of four times. Long texts no longer slow down showing and searching the history.
 
 ## [1.3.7] - 2026-12-21
 

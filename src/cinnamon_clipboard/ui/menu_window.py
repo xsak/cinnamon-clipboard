@@ -18,7 +18,7 @@ except (ValueError, ImportError):
 
 from ..core.settings import MENU_WIDTHS
 from ..i18n import _
-from .text_display import expanded_text
+from .text_display import expanded_text, item_matches, text_preview
 
 logger = logging.getLogger(__name__)
 
@@ -178,17 +178,15 @@ class QuickMenuWindow(Gtk.Window):
         if getattr(row, "is_status_row", False):
             return True
 
-        query = self.search_entry.get_text().strip().lower()
-        if not query:
-            return True
-
         item = getattr(row, "item_data", None)
         if not item:
             return True
-
-        preview = str(item.get("preview", "")).lower()
-        data_str = str(item.get("data", "")).lower()
-        return query in preview or query in data_str
+        # One search per row and query: GTK and the menu ask several times per key.
+        query = self.search_entry.get_text().strip()
+        if getattr(row, "match_query", None) != query:
+            row.match_query = query
+            row.matches = item_matches(item, query)
+        return row.matches
 
     def _get_visible_rows(self):
         """Return all rows currently matching the search filter."""
@@ -719,14 +717,12 @@ class QuickMenuWindow(Gtk.Window):
 
         # 3. TEXT
         else:
-            full_text = item["data"].strip()
-
-            raw_lines = full_text.splitlines()
+            full_text = item["data"]
             # Long lines are cut here only to keep the layout cheap;
             # the label wraps the rest to the menu width.
-            preview_text = "\n".join(line[:500] for line in raw_lines[:PREVIEW_LINES])
-            if len(raw_lines) > PREVIEW_LINES:
-                preview_text = preview_text.rstrip() + "…"
+            preview_text, left_out = text_preview(full_text, PREVIEW_LINES, 500)
+            if left_out:
+                preview_text += "…"
 
             # Text indicator icon
             icon_text = Gtk.Image.new_from_icon_name("edit-paste-symbolic", Gtk.IconSize.BUTTON)
@@ -754,8 +750,7 @@ class QuickMenuWindow(Gtk.Window):
             grid.attach(box_text, 0, 0, 1, 1)
 
             needs_expand = (
-                len(raw_lines) > PREVIEW_LINES
-                or preview_text != full_text
+                left_out
                 or self._wrapped_line_count(label, preview_text) > PREVIEW_LINES
             )
             if needs_expand:

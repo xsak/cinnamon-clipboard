@@ -12,6 +12,7 @@ import unittest
 from collections import Counter
 
 from cinnamon_clipboard.core.clipboard import ClipboardManager
+from cinnamon_clipboard.core.file_lists import paths_from_file_list
 from cinnamon_clipboard.core.history import HistoryStore
 from cinnamon_clipboard.core.settings import SettingsManager
 
@@ -41,11 +42,12 @@ class FakePixbuf:
 
 
 class FakeBackend:
-    """A clipboard backend that can offer an image, a text form, or both."""
+    """A clipboard backend that can offer an image, a text form, both, or a file list."""
 
     def __init__(self):
         self.pixbuf = None
         self.text = None
+        self.file_list = None  # bytes, as in text/uri-list
 
     def change_is_own(self):
         return None  # like X11: the manager's is_self_copying flag decides
@@ -57,7 +59,10 @@ class FakeBackend:
         return set()
 
     def offers_files(self):
-        return False
+        return self.file_list is not None
+
+    def read_files(self, max_files=None):
+        return paths_from_file_list(self.file_list, max_files)
 
     def read_image(self):
         return self.pixbuf

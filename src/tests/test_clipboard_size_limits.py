@@ -1,4 +1,4 @@
-"""Very large clipboard texts and images are not recorded, and long texts are shown cut short."""
+"""Very large clipboard texts, images and file lists are not recorded, and long texts are shown cut short."""
 
 try:  # English strings: must come before cinnamon_clipboard is imported
     from . import english_locale
@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from cinnamon_clipboard.core import file_lists
+from cinnamon_clipboard.core.file_lists import TooManyFiles, paths_from_file_list
 from cinnamon_clipboard.core.settings import SettingsManager
 from cinnamon_clipboard.ui.text_display import EXPANDED_TEXT_MAX_CHARS, expanded_text
 from tests.test_image_duplicate_capture import FakePixbuf, make_manager
@@ -83,6 +85,48 @@ class TestImageSizeLimit(unittest.TestCase):
         self.assertEqual([item["type"] for item in manager.history], ["image"])
 
 
+def uri_list(paths):
+    return "".join(f"file://{path}\r\n" for path in paths).encode()
+
+
+class TestFileCountLimit(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.paths = []
+        for index in range(4):
+            path = Path(tmp.name) / f"file{index}.txt"
+            path.write_text("x")
+            self.paths.append(str(path))
+
+    def test_too_many_files_are_counted_before_any_is_looked_up(self):
+        with patch.object(file_lists.os.path, "exists", side_effect=AssertionError("looked up")), \
+                self.assertRaises(TooManyFiles) as raised:
+            paths_from_file_list(uri_list(self.paths), max_files=3)
+        self.assertEqual(raised.exception.count, 4)
+
+    def test_files_over_the_limit_are_skipped_with_one_notification(self):
+        manager = make_manager(max_files=3)
+        manager.backend.file_list = uri_list(self.paths)
+
+        manager._process_clipboard_content()
+        manager._process_clipboard_content()
+
+        self.assertEqual(manager.history, [])
+        self.assertEqual(manager.change_count, 0)
+        self.assertEqual(len(manager.notifications), 1)
+        self.assertIn("Too many files", manager.notifications[0])
+
+    def test_files_at_the_limit_are_recorded(self):
+        manager = make_manager(max_files=4)
+        manager.backend.file_list = uri_list(self.paths)
+
+        manager._process_clipboard_content()
+
+        self.assertEqual([item["data"] for item in manager.history], [self.paths])
+        self.assertEqual(manager.notifications, [])
+
+
 class TestSizeLimitSettings(unittest.TestCase):
     def load_settings(self, data):
         with tempfile.TemporaryDirectory() as home:
@@ -93,14 +137,17 @@ class TestSizeLimitSettings(unittest.TestCase):
                 return SettingsManager()
 
     def test_custom_limits_are_loaded(self):
-        settings = self.load_settings({"max_text_length": 5000, "max_image_pixels": 1000})
+        settings = self.load_settings(
+            {"max_text_length": 5000, "max_image_pixels": 1000, "max_files": 50}
+        )
 
         self.assertEqual(settings.get("max_text_length"), 5000)
         self.assertEqual(settings.get("max_image_pixels"), 1000)
+        self.assertEqual(settings.get("max_files"), 50)
 
     def test_invalid_limits_fall_back_to_defaults_without_a_reset(self):
         settings = self.load_settings(
-            {"max_text_length": 0, "max_image_pixels": True, "max_history": 25}
+            {"max_text_length": 0, "max_image_pixels": True, "max_files": "many", "max_history": 25}
         )
 
         self.assertEqual(
@@ -109,6 +156,7 @@ class TestSizeLimitSettings(unittest.TestCase):
         self.assertEqual(
             settings.get("max_image_pixels"), SettingsManager.DEFAULTS["max_image_pixels"]
         )
+        self.assertEqual(settings.get("max_files"), SettingsManager.DEFAULTS["max_files"])
         self.assertEqual(settings.get("max_history"), 25)
         self.assertFalse(settings.config_was_reset)
 

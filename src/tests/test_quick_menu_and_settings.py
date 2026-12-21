@@ -351,6 +351,23 @@ class TestSettingsAndQuickMenu(unittest.TestCase):
         cm.copy_item_to_system.assert_called_once_with(cm.history[2])
         menu.destroy()
 
+    def test_search_looks_at_each_item_once_per_query(self):
+        cm = self._make_mock_clipboard_manager()
+        menu = QuickMenuWindow(cm)
+        menu.refresh_and_show()
+
+        from cinnamon_clipboard.ui import menu_window
+        real = menu_window.item_matches
+        with patch.object(menu_window, "item_matches", side_effect=real) as matches:
+            menu.search_entry.set_text("alpha")
+            self.assertEqual(matches.call_count, len(cm.history))
+            self.assertEqual(menu.list_box.get_selected_row().item_data["id"], 3)
+
+            menu.search_entry.set_text("")
+            self.assertEqual(matches.call_count, 2 * len(cm.history))
+        self.assertEqual(len(menu._get_visible_rows()), 3)
+        menu.destroy()
+
     def test_preferences_window_saves_new_options(self):
         settings = self._make_settings()
         cm = self._make_mock_clipboard_manager(settings=settings)

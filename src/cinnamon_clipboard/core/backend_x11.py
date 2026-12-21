@@ -168,8 +168,8 @@ class X11Backend:
                     target_names.append(Gdk.Atom.name(target))
         return any(name in target_names for name in FILE_TARGETS)
 
-    def read_files(self):
-        """The local paths of the copied files that exist, or None."""
+    def read_files(self, max_files=None):
+        """The local paths of the copied files that exist, or None (TooManyFiles over max_files)."""
         selection_data = None
         for target in FILE_READ_ORDER:
             selection_data = self.clipboard.wait_for_contents(Gdk.Atom.intern(target, False))
@@ -177,7 +177,7 @@ class X11Backend:
                 break
         if not selection_data:
             return None
-        return paths_from_file_list(selection_data.get_data())
+        return paths_from_file_list(selection_data.get_data(), max_files)
 
     def read_image(self):
         return self.clipboard.wait_for_image()

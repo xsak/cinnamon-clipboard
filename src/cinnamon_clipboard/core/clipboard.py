@@ -16,6 +16,7 @@ gi.require_version("GLib", "2.0")
 from gi.repository import Gio, GLib
 
 from ..i18n import _
+from .file_lists import TooManyFiles
 from .history import HistoryStore, scale_pixbuf
 from .settings import SettingsManager
 from .terminals import DEFAULT_PASTE_SHORTCUT, find_paste_shortcut, is_valid_shortcut
@@ -176,7 +177,18 @@ class ClipboardManager:
         if self.backend.offers_files():
             if not self.settings.get("save_files"):
                 return False
-            paths = self.backend.read_files()
+            try:
+                paths = self.backend.read_files(self.settings.get("max_files"))
+            except TooManyFiles as e:
+                signature = ("files-too-many", e.count)
+                if signature != self._last_content_signature:
+                    self._last_content_signature = signature
+                    logger.info("Not recording a copy of %d files: over the limit", e.count)
+                    self._show_notification(
+                        _("Cinnamon Clipboard"),
+                        _("Too many files were copied to save them in the history."),
+                    )
+                return False
             if paths:
                 signature = ("files", tuple(sorted(paths)))
                 if signature != self._last_content_signature:

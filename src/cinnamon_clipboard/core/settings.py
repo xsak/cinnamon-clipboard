@@ -43,6 +43,7 @@ class SettingsManager:
         # Larger copies are not recorded. Not shown in Preferences; set them in config.json.
         "max_text_length": 1_000_000,  # characters
         "max_image_pixels": 40_000_000,  # width x height; an 8K image is 33 million
+        "max_files": 10_000,  # files in one copy; each is looked up on disk
         # On Wayland: the user said "Not now" to turning the Cinnamon extension on.
         "bridge_offer_declined": False,
     }
@@ -91,7 +92,7 @@ class SettingsManager:
                 logger.warning("Ignoring invalid terminal_apps: %r", data["terminal_apps"])
                 del data["terminal_apps"]
 
-            for key in ("max_text_length", "max_image_pixels"):
+            for key in ("max_text_length", "max_image_pixels", "max_files"):
                 if key in data and (
                     isinstance(data[key], bool)
                     or not isinstance(data[key], int)

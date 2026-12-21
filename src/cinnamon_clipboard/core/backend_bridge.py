@@ -141,11 +141,11 @@ class BridgeBackend:
     def offers_files(self):
         return any(m in self._mimes for m in FILE_TARGETS)
 
-    def read_files(self):
-        """The local paths of the copied files that exist, or None."""
+    def read_files(self, max_files=None):
+        """The local paths of the copied files that exist, or None (TooManyFiles over max_files)."""
         for mime in FILE_READ_ORDER:
             if mime in self._mimes:
-                paths = paths_from_file_list(self._read_bytes(mime, MAX_FILE_LIST_BYTES))
+                paths = paths_from_file_list(self._read_bytes(mime, MAX_FILE_LIST_BYTES), max_files)
                 if paths:
                     return paths
         return None

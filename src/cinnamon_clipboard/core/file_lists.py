@@ -10,10 +10,26 @@ FILE_TARGETS = ("text/uri-list", "x-special/gnome-copied-files", "x-special/mate
 FILE_READ_ORDER = ("x-special/mate-copied-files", "x-special/gnome-copied-files", "text/uri-list")
 
 
-def paths_from_file_list(data):
-    """The local paths in a copied file list (bytes) that exist, or None."""
+class TooManyFiles(Exception):
+    """A copied file list with more files than the history takes."""
+
+    def __init__(self, count):
+        super().__init__(f"{count} files")
+        self.count = count
+
+
+def paths_from_file_list(data, max_files=None):
+    """The local paths in a copied file list (bytes) that exist, or None.
+
+    Raises TooManyFiles for a list of more than max_files files, before any
+    of them is looked up on disk.
+    """
     if not data:
         return None
+    if max_files is not None:
+        count = data.count(b"file://")
+        if count > max_files:
+            raise TooManyFiles(count)
     paths = []
     for line in data.decode("utf-8", errors="ignore").splitlines():
         line = line.strip()

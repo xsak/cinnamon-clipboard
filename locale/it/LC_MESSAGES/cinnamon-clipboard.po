@@ -530,3 +530,6 @@ msgstr "Non ora"
 
 msgid "Turn on"
 msgstr "Attiva"
+
+msgid "Too many files were copied to save them in the history."
+msgstr "Sono stati copiati troppi file per salvarli nella cronologia."

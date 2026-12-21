@@ -518,3 +518,6 @@ msgstr "後で"
 
 msgid "Turn on"
 msgstr "有効にする"
+
+msgid "Too many files were copied to save them in the history."
+msgstr "コピーしたファイルが多すぎるため、履歴に保存できません。"

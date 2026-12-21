@@ -519,3 +519,6 @@ msgstr "Most nem"
 
 msgid "Turn on"
 msgstr "Bekapcsolás"
+
+msgid "Too many files were copied to save them in the history."
+msgstr "Túl sok fájlt másolt ahhoz, hogy az előzményekbe kerüljenek."

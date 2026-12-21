@@ -527,3 +527,6 @@ msgstr "Not now"
 
 msgid "Turn on"
 msgstr "Turn on"
+
+msgid "Too many files were copied to save them in the history."
+msgstr "Too many files were copied to save them in the history."

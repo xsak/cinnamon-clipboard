@@ -490,3 +490,6 @@ msgstr ""
 
 msgid "Turn on"
 msgstr ""
+
+msgid "Too many files were copied to save them in the history."
+msgstr ""

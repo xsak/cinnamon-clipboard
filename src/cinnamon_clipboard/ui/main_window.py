@@ -8,7 +8,7 @@ from gi.repository import Gtk, Pango
 
 from ..core.history import scale_pixbuf
 from ..i18n import _
-from .text_display import expanded_text
+from .text_display import expanded_text, item_matches, text_preview
 
 class MainWindow(Gtk.Window):
     """Main clipboard history management window."""
@@ -163,7 +163,7 @@ class MainWindow(Gtk.Window):
         for child in self.list_box.get_children():
             self.list_box.remove(child)
 
-        query = self.search_entry.get_text().strip().lower()
+        query = self.search_entry.get_text().strip()
         history = self.clipboard_manager.history
         visible_count = 0
 
@@ -185,11 +185,8 @@ class MainWindow(Gtk.Window):
                 continue
 
             # Filter by text / search
-            if query:
-                preview = str(item.get("preview", "")).lower()
-                data_str = str(item.get("data", "")).lower()
-                if query not in preview and query not in data_str:
-                    continue
+            if not item_matches(item, query):
+                continue
 
             row_widget = self._create_row_widget(item)
             self.list_box.add(row_widget)
@@ -271,29 +268,11 @@ class MainWindow(Gtk.Window):
         else:  # text
             icon = Gtk.Image.new_from_icon_name("edit-paste-symbolic", Gtk.IconSize.BUTTON)
             icon.set_valign(Gtk.Align.START)
-            full_text = item.get("data", "").strip()
-
-            raw_lines = full_text.splitlines()
-            preview_lines = []
-            for line in raw_lines:
-                if len(line) > 70:
-                    chunks = [
-                        line[i:i + 70]
-                        for i in range(0, len(line), 70)
-                    ]
-                    preview_lines.extend(chunks)
-                else:
-                    preview_lines.append(line)
-
-                if len(preview_lines) >= 3:
-                    break
-
-            preview_lines = preview_lines[:3]
-            preview_text = "\n".join(preview_lines)
-            needs_expand = len(raw_lines) > 3 or len(full_text) > 210
-
+            full_text = item.get("data", "")
+            # Three lines, long ones split every 70 characters.
+            preview_text, needs_expand = text_preview(full_text, 3, 70, wrap=True)
             if needs_expand:
-                preview_text = preview_text.rstrip() + "..."
+                preview_text += "..."
 
             info_label = Gtk.Label(label=preview_text, xalign=0)
             info_label.set_valign(Gtk.Align.START)

@@ -528,3 +528,6 @@ msgstr "Не сейчас"
 
 msgid "Turn on"
 msgstr "Включить"
+
+msgid "Too many files were copied to save them in the history."
+msgstr "Скопировано слишком много файлов для сохранения в истории."
