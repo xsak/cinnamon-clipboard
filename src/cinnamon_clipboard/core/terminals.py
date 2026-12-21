@@ -16,7 +16,9 @@ from gi.repository import Gdk, Gtk
 DEFAULT_PASTE_SHORTCUT = "<Ctrl><Shift>v"
 
 # Window class names; WezTerm's "org.wezfurlong.wezterm" also matches
-# "wezterm", and Warp's "dev.warp.Warp" matches "warp" (see window_class_names).
+# "wezterm", Warp's "dev.warp.Warp" matches "warp", and Velocitty's
+# "org.x.velocitty" (Linux Mint 27's terminal) matches "velocitty"
+# (see window_class_names).
 DEFAULT_TERMINAL_APPS = [
     "alacritty",
     "foot",
@@ -36,6 +38,7 @@ DEFAULT_TERMINAL_APPS = [
     "terminology",
     "tilix",
     "uxterm",
+    "velocitty",
     "warp",
     "wezterm",
     "xfce4-terminal",

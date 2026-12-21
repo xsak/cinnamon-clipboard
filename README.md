@@ -186,13 +186,15 @@ Shortcut availability and behavior depend on the desktop environment and its exi
 
 With **Paste automatically when selecting an item** turned on, the item is pasted with Ctrl+V, except in terminals, where text and files are pasted with Ctrl+Shift+V. Images always get Ctrl+V: terminals cannot paste images, but programs running in a terminal may read the image from the clipboard on Ctrl+V.
 
-The terminals are listed under **Preferences → System and Shortcut → Terminal applications** as window class names (find one with `xprop WM_CLASS` and a click on the window). The list comes pre-filled with common terminals, including GNOME Terminal, Konsole, Tilix, Alacritty, kitty, WezTerm, Ghostty, Rio, Warp and foot. A reverse-DNS class name such as WezTerm's `org.wezfurlong.wezterm` also matches its last part, `wezterm`. As long as the list is left unchanged, terminals added to it in later versions apply automatically.
+The terminals are listed under **Preferences → System and Shortcut → Terminal applications** as window class names (find one with `xprop WM_CLASS` and a click on the window). The list comes pre-filled with common terminals, including GNOME Terminal, Velocitty (Linux Mint 27), Konsole, Tilix, Alacritty, kitty, WezTerm, Ghostty, Rio, Warp and foot. A reverse-DNS class name such as WezTerm's `org.wezfurlong.wezterm` also matches its last part, `wezterm`. As long as the list is left unchanged, terminals added to it in later versions apply automatically.
 
 If a terminal pastes with another shortcut, add it after an equals sign, in the same format as the global shortcut. For example, kitty with `kitty_mod ctrl+super` in `kitty.conf` pastes with Ctrl+Super+V:
 
 ```text
 alacritty, kitty=<Ctrl><Super>v, xterm=<Shift>Insert
 ```
+
+A paste shortcut needs Ctrl, Shift, Alt or Super with a key. If one saved in `config.json` does not, Ctrl+Shift+V is used instead.
 
 ## Data and privacy
 

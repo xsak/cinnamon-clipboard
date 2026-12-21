@@ -197,17 +197,23 @@ class TestTerminalPasteShortcuts(unittest.TestCase):
         sent = self.paste_into(("Alacritty", "Alacritty"), terminal_apps=["kitty"])
         self.assertEqual(sent, CTRL_V)
 
-    def test_invalid_shortcut_in_config_falls_back_to_ctrl_v(self):
+    def test_invalid_shortcut_in_config_falls_back_to_ctrl_shift_v(self):
+        # Ctrl+V would insert a control character in a terminal.
         with self.assertLogs("cinnamon_clipboard.core.clipboard", "WARNING"):
             sent = self.paste_into(("kitty", "kitty"), terminal_apps=["kitty=<Ctrl>"])
-        self.assertEqual(sent, CTRL_V)
+        self.assertEqual(sent, press(37, 50, 55))
 
 
-    def test_unsupported_modifier_in_config_falls_back_to_ctrl_v(self):
+    def test_unsupported_modifier_in_config_falls_back_to_ctrl_shift_v(self):
         # Meta cannot be typed: before, only the V of "<Meta>v" was sent.
         with self.assertLogs("cinnamon_clipboard.core.clipboard", "WARNING"):
             sent = self.paste_into(("kitty", "kitty"), terminal_apps=["kitty=<Meta>v"])
-        self.assertEqual(sent, CTRL_V)
+        self.assertEqual(sent, press(37, 50, 55))
+
+    def test_velocitty_gets_ctrl_shift_v(self):
+        # Linux Mint 27's terminal; its class is "org.x.velocitty".
+        sent = self.paste_into(("org.x.velocitty", "org.x.velocitty"))
+        self.assertEqual(sent, press(37, 50, 55))
 
 if __name__ == "__main__":
     unittest.main()

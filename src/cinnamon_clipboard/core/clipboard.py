@@ -28,7 +28,13 @@ from .database import (
     restrict_private_files,
 )
 from .settings import SettingsManager
-from .terminals import find_paste_shortcut, parse_shortcut, window_class_names
+from .terminals import (
+    DEFAULT_PASTE_SHORTCUT,
+    find_paste_shortcut,
+    is_valid_shortcut,
+    parse_shortcut,
+    window_class_names,
+)
 from .x11_file_clipboard import X11FileClipboard
 
 logger = logging.getLogger(__name__)
@@ -857,7 +863,17 @@ class ClipboardManager:
         except Exception:
             return "<Ctrl>v"
         entries = self.settings.get("terminal_apps") or []
-        return find_paste_shortcut(names, entries) or "<Ctrl>v"
+        shortcut = find_paste_shortcut(names, entries)
+        if shortcut is None:
+            return "<Ctrl>v"
+        if not is_valid_shortcut(shortcut):
+            # Saved by hand or by an older version: in a terminal, Ctrl+V would
+            # insert a control character, so use the usual terminal shortcut.
+            logger.warning(
+                "Cannot type the paste shortcut %r; using %s", shortcut, DEFAULT_PASTE_SHORTCUT
+            )
+            return DEFAULT_PASTE_SHORTCUT
+        return shortcut
 
     @staticmethod
     def _shortcut_keycodes(disp, shortcut):
