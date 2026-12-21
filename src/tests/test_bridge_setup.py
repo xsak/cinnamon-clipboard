@@ -84,14 +84,15 @@ class TestBridgeSetup(unittest.TestCase):
             self.assertTrue(self.setup().install())
         self.assertEqual(self.installed_text(), "// 0.7\n")
 
-    def test_older_user_copy_hiding_the_package_is_removed(self):
-        # The .deb has no copy inside the app: the system copy is the newest.
+    def test_older_user_copy_hiding_the_package_is_updated_in_place(self):
+        # The .deb has no copy inside the app: the system copy is the newest. The
+        # user's folder must stay: Cinnamon keeps loading from it until a re-login.
         self.bundled = self.bundled.parent / "missing"
         write_extension(self.system, "0.7")
         write_extension(self.user, "0.4")
         with self.assertLogs("cinnamon_clipboard.core.bridge_setup", "INFO"):
             self.assertTrue(self.setup().install())
-        self.assertFalse(self.user.exists())
+        self.assertEqual(self.installed_text(), "// 0.7\n")
         self.assertEqual(self.setup().installed_version(), (0, 7))
 
     def test_current_or_newer_user_copy_is_kept(self):

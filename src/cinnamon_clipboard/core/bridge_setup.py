@@ -73,27 +73,25 @@ class BridgeSetup:
         """Make the newest copy the one Cinnamon loads; True if files were changed.
 
         Without a system copy, or with an older one, the app's own copy is installed
-        for this user. An older copy of the user's would hide a newer system one:
-        it is removed then, or replaced by the app's copy if that is newer still.
+        for this user. An older copy of the user's would hide a newer system one: it
+        is updated in place, never removed. Cinnamon keeps loading an extension from
+        the folder it first found it in until the user logs out, so a removed copy
+        would leave it unable to start or reload until then.
         """
         bundled = extension_version(self.bundled)
         system = extension_version(self.system)
         newest = max((v for v in (bundled, system) if v is not None), default=None)
         if newest is None:
             return False
-        current = extension_version(self.user) if self.user.exists() else None
         if self.user.exists():
+            current = extension_version(self.user)
             if current is not None and current >= newest:
                 return False
         elif system is not None and system >= newest:
             return False
+        source = self.bundled if bundled == newest else self.system
         try:
-            if self.user.exists():
-                shutil.rmtree(self.user)
-            if system is not None and system >= newest:
-                logger.info("Removed an older copy of the Cinnamon Clipboard extension from %s", self.user)
-                return True
-            shutil.copytree(self.bundled, self.user)
+            shutil.copytree(source, self.user, dirs_exist_ok=True)
         except OSError as e:
             logger.error("Could not install the Cinnamon Clipboard extension: %s", e)
             return False
