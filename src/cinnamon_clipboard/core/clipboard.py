@@ -1,7 +1,8 @@
 """The clipboard manager: records clipboard changes in the history and copies items back.
 
-It connects a clipboard backend (X11Backend on X11) to the HistoryStore and decides
-what is recorded and how an item is pasted. The UI uses only this class.
+It connects a clipboard backend (X11Backend on X11, BridgeBackend on Wayland) to the
+HistoryStore and decides what is recorded and how an item is pasted. The UI uses only
+this class.
 """
 
 import hashlib
@@ -22,8 +23,11 @@ from .terminals import DEFAULT_PASTE_SHORTCUT, find_paste_shortcut, is_valid_sho
 logger = logging.getLogger(__name__)
 
 TEXT_DEBOUNCE_MS = 150
-# An image gets more time, so Cinnamon can finish taking the screenshot.
-IMAGE_DEBOUNCE_MS = 250
+# An image gets more time, so Cinnamon can finish taking the screenshot, and because
+# a large X11 image read sooner can come back broken (prototype/DESIGN-1.4.0.md, D7).
+IMAGE_DEBOUNCE_MS = 300
+# How long the bridge may take to appear on the bus at startup before the user is told.
+BRIDGE_START_GRACE_S = 5
 
 
 class ClipboardManager:
@@ -39,8 +43,8 @@ class ClipboardManager:
             store.notify = self._notify
         self.store = store
         if backend is None:
-            from .backend_x11 import X11Backend
-            backend = X11Backend()
+            from .backends import create_backend
+            backend = create_backend()
         self.backend = backend
 
         self.change_count = 0
@@ -101,6 +105,34 @@ class ClipboardManager:
 
     def connect_to_changes(self):
         self.backend.connect(self._on_clipboard_changed)
+        if hasattr(self.backend, "available"):
+            self._watch_bridge()
+
+    # ---- the bridge (Wayland) ------------------------------------------------------
+
+    def _watch_bridge(self):
+        """Tell the user when the bridge is missing at startup or stops later."""
+        client = self.backend.client
+        client.on_availability = self._on_bridge_availability
+        GLib.timeout_add_seconds(BRIDGE_START_GRACE_S, self._check_bridge_started)
+
+    def _check_bridge_started(self):
+        if not self.backend.available:
+            self._notify_bridge_missing()
+        return False
+
+    def _on_bridge_availability(self, available):
+        if not available:
+            self._notify_bridge_missing()
+
+    def _notify_bridge_missing(self):
+        logger.warning("Without the bridge, clipboard changes are not recorded and nothing is pasted")
+        self._show_notification(
+            _("Cinnamon Clipboard cannot see the clipboard"),
+            _("On Wayland it needs its Cinnamon extension, \"Cinnamon Clipboard bridge\". "
+              "Enable it in System Settings → Extensions. Until then, copies are not recorded "
+              "and items are not pasted automatically."),
+        )
 
     def _on_clipboard_changed(self):
         """Wait a moment before reading: owners often announce several changes at once."""
@@ -113,9 +145,15 @@ class ClipboardManager:
         self._debounce_timer_id = None
 
         # A change made by copying an item from the history is not recorded again.
-        if self.is_self_copying:
+        own = self.backend.change_is_own()
+        if own is None:  # the backend cannot tell (X11): rely on our own flag
+            if self.is_self_copying:
+                self.is_self_copying = False
+                return False
+        else:
             self.is_self_copying = False
-            return False
+            if own:
+                return False
 
         if not self.settings.get("enable_history"):
             return False

@@ -1,8 +1,6 @@
 """The clipboard backend for X11 sessions: GTK's clipboard, python-xlib and XTEST."""
 
 import logging
-import os
-from urllib.parse import unquote, urlparse
 
 import gi
 
@@ -14,12 +12,11 @@ from gi.repository import Gdk, GLib, Gtk
 from Xlib import XK, X
 from Xlib.ext import xtest
 
+from .file_lists import FILE_READ_ORDER, FILE_TARGETS, paths_from_file_list
 from .terminals import parse_shortcut, window_class_names
 from .x11_file_clipboard import X11FileClipboard
 
 logger = logging.getLogger(__name__)
-
-FILE_TARGETS = ("text/uri-list", "x-special/gnome-copied-files", "x-special/mate-copied-files")
 
 # Keys the user may still hold after choosing an item; the paste waits for them.
 HELD_KEYSYMS = (
@@ -117,6 +114,10 @@ class X11Backend:
         """Call on_change() whenever the clipboard owner changes."""
         self.clipboard.connect("owner-change", lambda _clipboard, _event: on_change())
 
+    def change_is_own(self):
+        """None: on X11 the manager tracks its own copies (is_self_copying)."""
+        return None  # noqa: RET501 - None means "cannot tell", unlike True or False
+
     def image_available(self):
         return self.clipboard.wait_is_image_available()
 
@@ -168,26 +169,13 @@ class X11Backend:
     def read_files(self):
         """The local paths of the copied files that exist, or None."""
         selection_data = None
-        for target in ("x-special/mate-copied-files", "x-special/gnome-copied-files", "text/uri-list"):
+        for target in FILE_READ_ORDER:
             selection_data = self.clipboard.wait_for_contents(Gdk.Atom.intern(target, False))
             if selection_data and selection_data.get_data():
                 break
         if not selection_data:
             return None
-
-        data_bytes = selection_data.get_data()
-        if not data_bytes:
-            return None
-
-        paths = []
-        for line in data_bytes.decode("utf-8", errors="ignore").splitlines():
-            line = line.strip()
-            # gnome-copied-files starts with "copy" or "cut"; uri-list may have comments.
-            if line.startswith("file://"):
-                parsed_path = unquote(urlparse(line).path)
-                if os.path.exists(parsed_path):
-                    paths.append(parsed_path)
-        return paths or None
+        return paths_from_file_list(selection_data.get_data())
 
     def read_image(self):
         return self.clipboard.wait_for_image()

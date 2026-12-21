@@ -47,6 +47,9 @@ class FakeBackend:
         self.pixbuf = None
         self.text = None
 
+    def change_is_own(self):
+        return None  # like X11: the manager's is_self_copying flag decides
+
     def is_secret(self):
         return False
 
