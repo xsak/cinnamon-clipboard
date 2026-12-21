@@ -32,6 +32,7 @@ Cinnamon Clipboard maintains a persistent history of copied content and provides
 - One-click pause of history recording from the quick menu.
 - Native GTK integration with Linux desktop environments.
 - File clipboard interoperability with common Linux file managers using X11 clipboard targets.
+- Works in Cinnamon's Wayland session too, through a small Cinnamon extension that comes with the app.
 - Automatic checks for new releases published on GitHub.
 - Native desktop notifications when an update is available.
 - Manual update checks and release information from the application preferences.
@@ -53,8 +54,9 @@ Cinnamon Clipboard maintains a persistent history of copied content and provides
 - Python GObject (PyGObject)
 - python-xlib
 - A compatible Linux desktop environment
+- For a Wayland session: Cinnamon 6.6 or newer
 
-Cinnamon Clipboard is designed primarily for Cinnamon, with support for other GTK-based desktop environments such as Xfce and MATE. File clipboard interoperability relies on X11 and may not work in Wayland sessions or with all file managers.
+Cinnamon Clipboard is designed primarily for Cinnamon, with support for other GTK-based desktop environments such as Xfce and MATE in X11 sessions. Of the Wayland sessions, only Cinnamon's is supported: see [Wayland sessions](#wayland-sessions).
 
 ## Installation
 
@@ -68,7 +70,7 @@ Install it with:
 sudo apt install ./cinnamon-clipboard_1.3.7_all.deb
 ```
 
-The package installs the application, desktop entry, icon, and available translation catalogs.
+The package installs the application, desktop entry, icon, available translation catalogs, and the Cinnamon extension the app needs in a Wayland session.
 
 ### From source
 
@@ -174,13 +176,29 @@ Copied files can also be pasted as text, for example into a terminal or a text e
 
 Moving or deleting a file after it has been copied may make the corresponding history entry unavailable. When this happens, Cinnamon Clipboard displays a notification instead of silently failing.
 
-File clipboard support uses X11 clipboard targets and has been tested with common Linux file managers. Compatibility may vary depending on the file manager and desktop session. Wayland compatibility for file clipboard operations is not guaranteed.
+File clipboard support uses X11 clipboard targets and has been tested with common Linux file managers. Compatibility may vary depending on the file manager and desktop session. In Cinnamon's Wayland session, files are put on the clipboard through Xwayland, and Wayland applications receive them from there.
+
+## Wayland sessions
+
+On Wayland, an ordinary application can neither see clipboard changes nor type a paste shortcut into another window. In Cinnamon's Wayland session, Cinnamon Clipboard therefore works through the **Cinnamon Clipboard bridge**, a Cinnamon extension without an icon or settings that runs inside Cinnamon and passes the clipboard, the paste keys and the menu position to the app over D-Bus. In X11 sessions the extension is not used.
+
+- The `.deb` package installs the extension for all users in `/usr/share/cinnamon/extensions/`. When run from source, the app copies it to `~/.local/share/cinnamon/extensions/`.
+- The first time the app starts in a Wayland session, it asks whether to turn the extension on. **Turn on** enables it right away. With **Not now**, it is not asked again: enable **Cinnamon Clipboard bridge** in **System Settings → Extensions** later.
+- Until the extension runs, the app cannot record copies, and a notification says so.
+- After an upgrade, a running Cinnamon may keep the older extension. The app reloads it, and if that is not enough, a notification asks you to log out and back in.
+- The global shortcut is a Cinnamon custom shortcut, **Cinnamon Clipboard**, in **System Settings → Keyboard → Shortcuts → Custom Shortcuts**. It runs `cinnamon-clipboard --menu`. The app keeps it in step with its own setting; change it in the app's preferences.
+- The quick menu opens at the pointer, as on X11.
+
+Limitations:
+
+- Other Wayland compositors (GNOME, KDE Plasma, sway and others) are not supported.
+- Removing the package leaves the custom shortcut and the extension's entry in each user's settings. Delete the shortcut in **System Settings → Keyboard → Shortcuts → Custom Shortcuts**.
 
 ## Keyboard shortcuts
 
 The global keyboard shortcut can be configured from the application's preferences.
 
-Shortcut availability and behavior depend on the desktop environment and its existing global keybindings.
+Shortcut availability and behavior depend on the desktop environment and its existing global keybindings. In Cinnamon's Wayland session, the shortcut is a Cinnamon custom shortcut: see [Wayland sessions](#wayland-sessions).
 
 ### Pasting into terminals
 

@@ -460,3 +460,33 @@ msgstr ""
 
 msgid "Extra wide"
 msgstr ""
+
+msgid "Automatically paste the selected item into the active application."
+msgstr ""
+
+msgid "open the quick menu at the mouse pointer, starting Cinnamon Clipboard if needed"
+msgstr ""
+
+msgid "Cinnamon Clipboard quick menu"
+msgstr ""
+
+msgid "Cinnamon Clipboard cannot see the clipboard"
+msgstr ""
+
+msgid "On Wayland it needs its Cinnamon extension, \"Cinnamon Clipboard bridge\". Enable it in System Settings → Extensions. Until then, copies are not recorded and items are not pasted automatically."
+msgstr ""
+
+msgid "Its Cinnamon extension is out of date. Log out and back in to update it. Until then, copies are not recorded and items are not pasted automatically."
+msgstr ""
+
+msgid "Turn on the Cinnamon Clipboard extension?"
+msgstr ""
+
+msgid "On Wayland, Cinnamon Clipboard needs a small Cinnamon extension to see what you copy, to paste for you and to open its menu at the mouse pointer. It has no icon and no settings; you can turn it off in System Settings → Extensions."
+msgstr ""
+
+msgid "Not now"
+msgstr ""
+
+msgid "Turn on"
+msgstr ""

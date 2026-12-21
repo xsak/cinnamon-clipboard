@@ -1,0 +1,10 @@
+{
+    "uuid": "cinnamon-clipboard-bridge@xsak",
+    "name": "Cinnamon Clipboard bridge",
+    "description": "Lets Cinnamon Clipboard see the clipboard, paste and place its menu on Wayland. Installed with Cinnamon Clipboard; has no icon and no settings.",
+    "version": "0.7",
+    "url": "https://github.com/xsak/cinnamon-clipboard",
+    "cinnamon-version": [
+        "6.6"
+    ]
+}

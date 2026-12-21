@@ -503,3 +503,30 @@ msgstr "Largo"
 
 msgid "Extra wide"
 msgstr "Molto largo"
+
+msgid "open the quick menu at the mouse pointer, starting Cinnamon Clipboard if needed"
+msgstr "apri il menu rapido al puntatore del mouse, avviando Cinnamon Clipboard se necessario"
+
+msgid "Cinnamon Clipboard quick menu"
+msgstr "Menu rapido di Cinnamon Clipboard"
+
+msgid "Cinnamon Clipboard cannot see the clipboard"
+msgstr "Cinnamon Clipboard non vede gli appunti"
+
+msgid "On Wayland it needs its Cinnamon extension, \"Cinnamon Clipboard bridge\". Enable it in System Settings → Extensions. Until then, copies are not recorded and items are not pasted automatically."
+msgstr "Su Wayland ha bisogno della sua estensione di Cinnamon, «Cinnamon Clipboard bridge». Attivala in Impostazioni di sistema → Estensioni. Fino ad allora le copie non vengono registrate e gli elementi non vengono incollati automaticamente."
+
+msgid "Its Cinnamon extension is out of date. Log out and back in to update it. Until then, copies are not recorded and items are not pasted automatically."
+msgstr "La sua estensione di Cinnamon non è aggiornata. Esci e rientra nella sessione per aggiornarla. Fino ad allora le copie non vengono registrate e gli elementi non vengono incollati automaticamente."
+
+msgid "Turn on the Cinnamon Clipboard extension?"
+msgstr "Attivare l’estensione di Cinnamon Clipboard?"
+
+msgid "On Wayland, Cinnamon Clipboard needs a small Cinnamon extension to see what you copy, to paste for you and to open its menu at the mouse pointer. It has no icon and no settings; you can turn it off in System Settings → Extensions."
+msgstr "Su Wayland, Cinnamon Clipboard ha bisogno di una piccola estensione di Cinnamon per vedere cosa copi, incollare per te e aprire il suo menu al puntatore del mouse. Non ha icona né impostazioni; puoi disattivarla in Impostazioni di sistema → Estensioni."
+
+msgid "Not now"
+msgstr "Non ora"
+
+msgid "Turn on"
+msgstr "Attiva"

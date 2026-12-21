@@ -71,6 +71,9 @@ class BridgeClient:
         self.file_dir = None
         # Why the bridge cannot be used, for the log and the notification.
         self.problem = "not running"
+        # Running, but older than this app needs (Cinnamon still runs it after an update).
+        self.outdated = False
+        self._reload_tried = False
         self._subscription = self.bus.signal_subscribe(
             BUS_NAME, INTERFACE, "ClipboardChanged", OBJECT_PATH, None,
             Gio.DBusSignalFlags.NONE, self._on_signal,
@@ -97,12 +100,27 @@ class BridgeClient:
             self._set_available(False, f"does not answer ({e})")
             return
         self.version = parse_version(info.get("bridge"))
-        if self.version is None or self.version < MIN_BRIDGE_VERSION:
+        self.outdated = self.version is None or self.version < MIN_BRIDGE_VERSION
+        if self.outdated:
             wanted = ".".join(map(str, MIN_BRIDGE_VERSION))
             self._set_available(False, f"is version {info.get('bridge')}, {wanted} or later is needed")
+            self._reload_if_updated()
             return
         self.file_dir = info.get("file_dir") or None
         self._set_available(True, "")
+
+    def _reload_if_updated(self):
+        """After an update Cinnamon runs the old code until it reloads the extension."""
+        if self._reload_tried:
+            return
+        self._reload_tried = True
+        from .bridge_setup import BridgeSetup, reload_extension
+
+        installed = BridgeSetup().installed_version()
+        if installed is not None and installed >= MIN_BRIDGE_VERSION:
+            logger.info("Reloading the Cinnamon Clipboard extension, updated to %s",
+                        ".".join(map(str, installed)))
+            reload_extension(self.bus)
 
     def _on_name_vanished(self, _bus, _name):
         self._set_available(False, "not running")

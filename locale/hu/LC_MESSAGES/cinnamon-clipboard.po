@@ -492,3 +492,30 @@ msgstr "Széles"
 
 msgid "Extra wide"
 msgstr "Extra széles"
+
+msgid "open the quick menu at the mouse pointer, starting Cinnamon Clipboard if needed"
+msgstr "a gyorsmenü megnyitása az egérmutatónál; ha kell, elindítja a Cinnamon Clipboardot"
+
+msgid "Cinnamon Clipboard quick menu"
+msgstr "A Cinnamon Clipboard gyorsmenüje"
+
+msgid "Cinnamon Clipboard cannot see the clipboard"
+msgstr "A Cinnamon Clipboard nem látja a vágólapot"
+
+msgid "On Wayland it needs its Cinnamon extension, \"Cinnamon Clipboard bridge\". Enable it in System Settings → Extensions. Until then, copies are not recorded and items are not pasted automatically."
+msgstr "Waylanden szüksége van a saját Cinnamon-kiterjesztésére („Cinnamon Clipboard bridge”). Kapcsolja be a Rendszerbeállítások → Kiterjesztések alatt. Addig a program nem rögzíti a másolásokat, és nem illeszt be automatikusan."
+
+msgid "Its Cinnamon extension is out of date. Log out and back in to update it. Until then, copies are not recorded and items are not pasted automatically."
+msgstr "A Cinnamon-kiterjesztése elavult. A frissítéshez jelentkezzen ki, majd be. Addig a program nem rögzíti a másolásokat, és nem illeszt be automatikusan."
+
+msgid "Turn on the Cinnamon Clipboard extension?"
+msgstr "Bekapcsolja a Cinnamon Clipboard kiterjesztését?"
+
+msgid "On Wayland, Cinnamon Clipboard needs a small Cinnamon extension to see what you copy, to paste for you and to open its menu at the mouse pointer. It has no icon and no settings; you can turn it off in System Settings → Extensions."
+msgstr "Waylanden a Cinnamon Clipboardnak egy kis Cinnamon-kiterjesztésre van szüksége ahhoz, hogy lássa, mit másol, beillesszen Ön helyett, és az egérmutatónál nyissa meg a menüjét. Nincs ikonja és nincsenek beállításai; a Rendszerbeállítások → Kiterjesztések alatt kikapcsolhatja."
+
+msgid "Not now"
+msgstr "Most nem"
+
+msgid "Turn on"
+msgstr "Bekapcsolás"

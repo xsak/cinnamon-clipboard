@@ -48,6 +48,8 @@ class ClipboardManager:
         self.backend = backend
 
         self.change_count = 0
+        # Set while the app offers to turn the extension on: no notification meanwhile.
+        self.bridge_notice_suppressed = False
         self._debounce_timer_id = None
         self._last_content_signature = None
         self.is_self_copying = False
@@ -132,12 +134,16 @@ class ClipboardManager:
 
     def _notify_bridge_missing(self):
         logger.warning("Without the bridge, clipboard changes are not recorded and nothing is pasted")
-        self._show_notification(
-            _("Cinnamon Clipboard cannot see the clipboard"),
-            _("On Wayland it needs its Cinnamon extension, \"Cinnamon Clipboard bridge\". "
-              "Enable it in System Settings → Extensions. Until then, copies are not recorded "
-              "and items are not pasted automatically."),
-        )
+        if self.bridge_notice_suppressed:
+            return
+        if self.backend.client.outdated:
+            message = _("Its Cinnamon extension is out of date. Log out and back in to update it. "
+                        "Until then, copies are not recorded and items are not pasted automatically.")
+        else:
+            message = _("On Wayland it needs its Cinnamon extension, \"Cinnamon Clipboard bridge\". "
+                        "Enable it in System Settings → Extensions. Until then, copies are not "
+                        "recorded and items are not pasted automatically.")
+        self._show_notification(_("Cinnamon Clipboard cannot see the clipboard"), message)
 
     def _on_clipboard_changed(self):
         """Wait a moment before reading: owners often announce several changes at once."""

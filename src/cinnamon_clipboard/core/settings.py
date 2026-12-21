@@ -43,6 +43,8 @@ class SettingsManager:
         # Larger copies are not recorded. Not shown in Preferences; set them in config.json.
         "max_text_length": 1_000_000,  # characters
         "max_image_pixels": 40_000_000,  # width x height; an 8K image is 33 million
+        # On Wayland: the user said "Not now" to turning the Cinnamon extension on.
+        "bridge_offer_declined": False,
     }
 
     def __init__(self):
@@ -106,6 +108,7 @@ class SettingsManager:
                 "focus_first_item",
                 "paste_on_select",
                 "check_updates",
+                "bridge_offer_declined",
             ):
                 if key in data and not isinstance(data[key], bool):
                     valid = False

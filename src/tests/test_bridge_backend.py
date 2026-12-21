@@ -17,7 +17,7 @@ import gi
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf, GLib
 
-from cinnamon_clipboard.core import backend_bridge
+from cinnamon_clipboard.core import backend_bridge, bridge_setup
 from cinnamon_clipboard.core.backend_bridge import BridgeBackend
 from cinnamon_clipboard.core.backends import uses_bridge
 from cinnamon_clipboard.core.bridge import BridgeChange, BridgeClient
@@ -38,6 +38,7 @@ class FakeClient:
     def __init__(self, file_dir, available=True):
         self.file_dir = str(file_dir)
         self.available = available
+        self.outdated = False
         self.on_change = None
         self.on_availability = None
         self.formats = {}
@@ -168,6 +169,9 @@ class TestBridgeClientVersion(unittest.TestCase):
         client.version = None
         client.file_dir = None
         client.problem = "not running"
+        client.outdated = False
+        client._reload_tried = False
+        client.bus = None
         client.on_availability = None
         client.call = lambda method, *args: (json.dumps(info),)
         return client
@@ -181,12 +185,28 @@ class TestBridgeClientVersion(unittest.TestCase):
         self.assertEqual(client.file_dir, "/run/user/1/x")
         self.assertEqual(seen, [True])
 
-    def test_older_bridge_is_refused(self):
-        client = self.make_client({"bridge": "0.6", "file_dir": "/run/user/1/x"})
-        with self.assertLogs("cinnamon_clipboard.core.bridge", "WARNING"):
+    def appear_with_installed(self, running, installed):
+        client = self.make_client({"bridge": running, "file_dir": "/run/user/1/x"})
+        with patch.object(bridge_setup.BridgeSetup, "__init__", lambda self: None), \
+                patch.object(bridge_setup.BridgeSetup, "installed_version", return_value=installed), \
+                patch.object(bridge_setup, "reload_extension") as reload_extension, \
+                self.assertLogs("cinnamon_clipboard.core.bridge", "INFO"):
             client._on_name_appeared(None, None, None)
+            client._on_name_appeared(None, None, None)  # it is still the old one
+        return client, reload_extension
+
+    def test_older_bridge_is_refused(self):
+        client, reload_extension = self.appear_with_installed("0.6", installed=(0, 6))
         self.assertFalse(client.available)
+        self.assertTrue(client.outdated)
         self.assertIn("0.7 or later", client.problem)
+        reload_extension.assert_not_called()  # a reload would load the same old files
+
+    def test_updated_bridge_is_reloaded_once(self):
+        # After an upgrade Cinnamon still runs the old code.
+        client, reload_extension = self.appear_with_installed("0.6", installed=(0, 7))
+        self.assertFalse(client.available)
+        reload_extension.assert_called_once()
 
     def test_vanishing_bridge_is_reported(self):
         client = self.make_client({"bridge": "0.7"})
@@ -407,7 +427,12 @@ class TestManagerOnWayland(BridgeTestCase):
         store.notify_changed = lambda: None
         self.manager = ClipboardManager(settings=settings, backend=self.backend, store=store)
         self.notifications = []
-        self.manager._show_notification = lambda title, message: self.notifications.append(title)
+        self.messages = []
+
+        def notify(title, message):
+            self.notifications.append(title)
+            self.messages.append(message)
+        self.manager._show_notification = notify
 
     def process(self, **change):
         self.client.emit(**change)
@@ -442,9 +467,24 @@ class TestManagerOnWayland(BridgeTestCase):
             self.manager._check_bridge_started()
             self.manager._on_bridge_availability(False)
         self.assertEqual(len(self.notifications), 2)
+        self.assertIn("System Settings", self.messages[0])
         self.client.available = True
         self.manager._check_bridge_started()
         self.assertEqual(len(self.notifications), 2)
+
+    def test_outdated_bridge_is_reported_as_such(self):
+        self.client.available = False
+        self.client.outdated = True
+        with self.assertLogs("cinnamon_clipboard.core.clipboard", "WARNING"):
+            self.manager._check_bridge_started()
+        self.assertIn("out of date", self.messages[0])
+
+    def test_no_notice_while_the_app_offers_the_extension(self):
+        self.client.available = False
+        self.manager.bridge_notice_suppressed = True
+        with self.assertLogs("cinnamon_clipboard.core.clipboard", "WARNING"):
+            self.manager._check_bridge_started()
+        self.assertEqual(self.notifications, [])
 
 
 if __name__ == "__main__":

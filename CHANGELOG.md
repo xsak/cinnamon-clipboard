@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Cinnamon's Wayland session is supported. The app works there through the Cinnamon Clipboard bridge, a Cinnamon extension that comes with it. It records copies of text, images and files, pastes automatically, and opens the quick menu at the pointer. On the first start in a Wayland session, the app offers to turn the extension on. See "Wayland sessions" in the README.
+- `cinnamon-clipboard --menu` opens the quick menu of the running app, or starts the app with the menu open. On Wayland the global shortcut is a Cinnamon custom shortcut that runs it.
+
+### Changed
+- The clipboard code is split into a history store and one backend per session type (X11, Wayland). X11 sessions work as before.
+
 ## [1.3.7] - 2026-12-21
 
 ### Added

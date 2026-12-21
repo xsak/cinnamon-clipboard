@@ -37,4 +37,4 @@ where = ["src"]
 include = ["cinnamon_clipboard*"]
 
 [tool.setuptools.package-data]
-cinnamon_clipboard = ["data/*.desktop"]
+cinnamon_clipboard = ["data/*.desktop", "data/cinnamon-clipboard-bridge@xsak/*"]

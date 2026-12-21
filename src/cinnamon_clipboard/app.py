@@ -32,6 +32,7 @@ from .ui.welcome_window import WelcomeWindow
 
 from .ui.about_window import AboutWindow
 from .ui.preferences_window import PreferencesWindow
+from .core.bridge_setup import BridgeSetup
 from .core.cinnamon_keybinding import CinnamonShortcut
 from .core.clipboard import ClipboardManager
 from .ui.main_window import MainWindow
@@ -381,6 +382,8 @@ class ClipboardApp(Gtk.Application):
         if not getattr(self, "_clipboard_monitoring_started", False):
             self.clipboard_manager.connect_to_changes()
             self._clipboard_monitoring_started = True
+            if self.clipboard_manager.uses_bridge:
+                self._set_up_bridge()
 
         if self._open_menu_when_ready:
             self._open_menu_when_ready = False
@@ -393,6 +396,49 @@ class ClipboardApp(Gtk.Application):
             self._automatic_update_check_started = True
             check_for_updates(self)
 
+
+    def _set_up_bridge(self, setup=None):
+        """On Wayland: install or update the Cinnamon extension, and offer once to turn it on."""
+        setup = setup if setup is not None else BridgeSetup()
+        if not setup.on_cinnamon:
+            return  # another desktop: the notification about the missing bridge explains
+        setup.install()
+        if setup.is_enabled() or self.clipboard_manager.settings.get("bridge_offer_declined"):
+            return
+        self.clipboard_manager.bridge_notice_suppressed = True
+        self._show_bridge_offer(setup)
+
+    def _show_bridge_offer(self, setup):
+        dialog = Gtk.MessageDialog(
+            parent=None,
+            flags=0,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE,
+            text=_("Turn on the Cinnamon Clipboard extension?"),
+        )
+        dialog.format_secondary_text(_(
+            "On Wayland, Cinnamon Clipboard needs a small Cinnamon extension to see what you "
+            "copy, to paste for you and to open its menu at the mouse pointer. It has no icon "
+            "and no settings; you can turn it off in System Settings → Extensions."
+        ))
+        dialog.add_button(_("Not now"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(_("Turn on"), Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.OK)
+        dialog.set_application(self)
+        dialog.connect("response", self._on_bridge_offer_response, setup)
+        dialog.show_all()
+        dialog.present()
+
+    def _on_bridge_offer_response(self, dialog, response, setup):
+        dialog.destroy()
+        manager = self.clipboard_manager
+        manager.bridge_notice_suppressed = False
+        if response == Gtk.ResponseType.OK and setup.enable():
+            return  # Cinnamon starts it; the app attaches when it appears on the bus
+        if response != Gtk.ResponseType.OK:
+            manager.settings.set("bridge_offer_declined", True)
+        if not manager.backend.available:
+            manager._notify_bridge_missing()
 
     def _on_welcome_complete(self, values):
         settings = self.welcome_settings

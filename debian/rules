@@ -2,6 +2,7 @@
 
 PKG_DIR = debian/cinnamon-clipboard
 PY_DIR = $(PKG_DIR)/usr/lib/python3/dist-packages/cinnamon_clipboard
+BRIDGE_UUID = cinnamon-clipboard-bridge@xsak
 
 %:
 	dh $@
@@ -25,6 +26,12 @@ override_dh_auto_install:
 
 	install -D -m 644 data/icons/cinnamon-clipboard.png $(PKG_DIR)/usr/share/icons/hicolor/512x512/apps/cinnamon-clipboard.png
 	install -D -m 644 src/cinnamon_clipboard/data/cinnamon-clipboard.desktop $(PKG_DIR)/usr/share/applications/cinnamon-clipboard.desktop
+
+	# The Cinnamon extension the app uses on Wayland, for every user (enabled per user).
+	install -D -m 644 -t $(PKG_DIR)/usr/share/cinnamon/extensions/$(BRIDGE_UUID) \
+		src/cinnamon_clipboard/data/$(BRIDGE_UUID)/extension.js \
+		src/cinnamon_clipboard/data/$(BRIDGE_UUID)/metadata.json
+	rm -rf $(PY_DIR)/data/$(BRIDGE_UUID)
 
 	find locale -type f -name 'cinnamon-clipboard.po' | \
 	while IFS= read -r po_file; do \

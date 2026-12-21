@@ -501,3 +501,30 @@ msgstr "Широкая"
 
 msgid "Extra wide"
 msgstr "Очень широкая"
+
+msgid "open the quick menu at the mouse pointer, starting Cinnamon Clipboard if needed"
+msgstr "открыть быстрое меню у указателя мыши, при необходимости запустив Cinnamon Clipboard"
+
+msgid "Cinnamon Clipboard quick menu"
+msgstr "Быстрое меню Cinnamon Clipboard"
+
+msgid "Cinnamon Clipboard cannot see the clipboard"
+msgstr "Cinnamon Clipboard не видит буфер обмена"
+
+msgid "On Wayland it needs its Cinnamon extension, \"Cinnamon Clipboard bridge\". Enable it in System Settings → Extensions. Until then, copies are not recorded and items are not pasted automatically."
+msgstr "В Wayland ему нужно собственное расширение Cinnamon — «Cinnamon Clipboard bridge». Включите его в разделе «Параметры системы → Расширения». До тех пор копирование не записывается, а элементы не вставляются автоматически."
+
+msgid "Its Cinnamon extension is out of date. Log out and back in to update it. Until then, copies are not recorded and items are not pasted automatically."
+msgstr "Его расширение Cinnamon устарело. Чтобы обновить его, выйдите из сеанса и войдите снова. До тех пор копирование не записывается, а элементы не вставляются автоматически."
+
+msgid "Turn on the Cinnamon Clipboard extension?"
+msgstr "Включить расширение Cinnamon Clipboard?"
+
+msgid "On Wayland, Cinnamon Clipboard needs a small Cinnamon extension to see what you copy, to paste for you and to open its menu at the mouse pointer. It has no icon and no settings; you can turn it off in System Settings → Extensions."
+msgstr "В Wayland программе Cinnamon Clipboard нужно небольшое расширение Cinnamon, чтобы видеть, что вы копируете, вставлять за вас и открывать меню у указателя мыши. У него нет значка и настроек; его можно отключить в разделе «Параметры системы → Расширения»."
+
+msgid "Not now"
+msgstr "Не сейчас"
+
+msgid "Turn on"
+msgstr "Включить"
