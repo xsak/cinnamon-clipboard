@@ -1,5 +1,6 @@
 """X11 clipboard owner for file and directory selections."""
 
+import logging
 import os
 import select
 import shlex
@@ -9,9 +10,29 @@ from pathlib import Path
 from urllib.parse import quote
 
 from Xlib import X, Xatom, display
+from Xlib import error as xerror
 from Xlib.protocol import event
 
 from gi.repository import GLib
+
+logger = logging.getLogger(__name__)
+
+# A transfer in pieces (INCR) that the requestor does not go on with for this
+# long is given up.
+INCR_TIMEOUT_S = 10
+# At most this many targets are converted for one MULTIPLE request.
+MAX_MULTIPLE_PAIRS = 64
+
+
+class _Transfer:
+    """Data being sent in pieces to one requestor property (ICCCM INCR)."""
+
+    def __init__(self, requestor, target, data):
+        self.requestor = requestor
+        self.target = target
+        self.data = data
+        self.offset = 0
+        self.deadline = time.monotonic() + INCR_TIMEOUT_S
 
 
 class X11FileClipboard:
@@ -60,7 +81,20 @@ class X11FileClipboard:
         ]
 
         self._paths = []
+        self._payloads = None  # built once for _paths, see _payload()
         self._timestamp = 0
+
+        # Larger data is sent in pieces (INCR): one X11 request carries at most
+        # max_request_length 4-byte units, and python-xlib has no BIG-REQUESTS,
+        # so a few thousand file paths would not fit. A piece is a quarter of that.
+        self.incr = self.display.intern_atom("INCR")
+        self._chunk_size = max(4096, self.display.display.info.max_request_length)
+        self._transfers = {}  # (requestor window id, property atom) -> _Transfer
+        self._expiry_id = None
+        self._ownership_lost = False
+        # Errors of requests that need no reply, such as writing to the window of a
+        # client that has quit, come here instead of stopping anything.
+        self.display.set_error_handler(self._on_x_error)
 
         self._timestamp_property = self.display.intern_atom(
             "_CINNAMON_CLIPBOARD_TIMESTAMP"
@@ -102,6 +136,15 @@ class X11FileClipboard:
         for target in self.text_targets:
             payloads[target] = text_payload
         return payloads
+
+    def _payload(self, target):
+        """The data for a file target, or None if it is not one."""
+        if getattr(self, "_payloads", None) is None:
+            self._payloads = self._build_payloads()
+        return self._payloads.get(target)
+
+    def _on_x_error(self, error, request):
+        logger.debug("X11 error while answering a clipboard request: %s", error)
 
     def _supported_targets(self):
         """Return the targets supported by this clipboard owner."""
@@ -151,14 +194,76 @@ class X11FileClipboard:
             select.select([self.display], [], [], remaining)
 
     def _set_property(self, requestor, property_atom, target, data):
-        """Write clipboard data to the requestor's property."""
+        """Write clipboard data to the requestor's property, in pieces if it is large."""
+        if len(data) <= self._chunk_size:
+            requestor.change_property(
+                property_atom,
+                target,
+                8,
+                data,
+                X.PropModeReplace,
+            )
+            return
+
+        # ICCCM INCR: announce the size; the requestor deletes the property after
+        # the SelectionNotify and after each piece, and gets the next one then.
+        requestor.change_attributes(event_mask=X.PropertyChangeMask)
         requestor.change_property(
             property_atom,
-            target,
-            8,
-            data,
+            self.incr,
+            32,
+            [len(data)],
             X.PropModeReplace,
         )
+        self._expire_transfers()
+        self._transfers[(requestor.id, property_atom)] = _Transfer(requestor, target, data)
+        if self._expiry_id is None and getattr(self, "_io_watch_id", None) is not None:
+            self._expiry_id = GLib.timeout_add_seconds(1, self._on_expiry_timer)
+
+    def _continue_transfer(self, window_id, property_atom):
+        """The requestor deleted a property: write the next piece of its transfer."""
+        transfer = self._transfers.get((window_id, property_atom))
+        if transfer is None:
+            return
+        piece = transfer.data[transfer.offset:transfer.offset + self._chunk_size]
+        transfer.offset += len(piece)
+        transfer.deadline = time.monotonic() + INCR_TIMEOUT_S
+        transfer.requestor.change_property(
+            property_atom,
+            transfer.target,
+            8,
+            piece,
+            X.PropModeReplace,
+        )
+        self.display.flush()
+        if not piece:  # the empty piece ends the transfer
+            self._end_transfer((window_id, property_atom))
+            self._stop_if_done()
+
+    def _end_transfer(self, key):
+        transfer = self._transfers.pop(key)
+        if not any(other.requestor.id == transfer.requestor.id for other in self._transfers.values()):
+            # Stop the PropertyNotify events of that window.
+            transfer.requestor.change_attributes(event_mask=0)
+
+    def _expire_transfers(self):
+        now = time.monotonic()
+        for key in [k for k, t in self._transfers.items() if t.deadline < now]:
+            logger.debug("Giving up a clipboard transfer the requestor did not finish")
+            self._end_transfer(key)
+        self._stop_if_done()
+
+    def _on_expiry_timer(self):
+        self._expire_transfers()
+        if self._transfers:
+            return True
+        self._expiry_id = None
+        return False
+
+    def _stop_if_done(self):
+        """After losing the clipboard, run only until the transfers under way are done."""
+        if getattr(self, "_ownership_lost", False) and not getattr(self, "_transfers", None):
+            self._stop_event_processing()
 
     def _send_notify(self, request, property_atom):
         """Send a SelectionNotify event to the requesting client."""
@@ -203,8 +308,7 @@ class X11FileClipboard:
 
     def _handle_file_target(self, request, property_atom):
         """Return data for a file-related clipboard target."""
-        payloads = self._build_payloads()
-        data = payloads.get(request.target)
+        data = self._payload(request.target)
 
         if data is None:
             return False
@@ -244,8 +348,7 @@ class X11FileClipboard:
                 property_atom,
             )
 
-        payloads = self._build_payloads()
-        data = payloads.get(target)
+        data = self._payload(target)
 
         if data is None:
             return False
@@ -272,7 +375,7 @@ class X11FileClipboard:
 
         pairs = list(property_data.value)
 
-        if len(pairs) % 2 != 0:
+        if len(pairs) % 2 != 0 or len(pairs) > 2 * MAX_MULTIPLE_PAIRS:
             self._send_notify(request, X.NONE)
             return
 
@@ -351,20 +454,43 @@ class X11FileClipboard:
         if received_event.type == X.SelectionRequest:
             self._handle_selection_request(received_event)
 
+        elif (
+            received_event.type == X.PropertyNotify
+            and received_event.state == X.PropertyDelete
+        ):
+            self._continue_transfer(received_event.window.id, received_event.atom)
+
         elif received_event.type == X.SelectionClear:
+            # Transfers under way are finished (ICCCM), then events stop.
+            self._ownership_lost = True
+            if getattr(self, "_transfers", None):
+                return True
             self._stop_event_processing()
             return False
 
         return True
 
     def _process_x11_events(self):
-        """Process pending X11 events from the GLib main loop."""
+        """Process pending X11 events from the GLib main loop.
+
+        A request that cannot be answered, for example because its window is gone,
+        is skipped: only a lost connection stops the processing.
+        """
         try:
             while self.display.pending_events():
-                if not self._dispatch_event(self.display.next_event()):
+                received_event = self.display.next_event()
+                try:
+                    keep_going = self._dispatch_event(received_event)
+                except xerror.ConnectionClosedError:
+                    raise
+                except Exception:
+                    logger.warning("Could not answer an X11 clipboard request", exc_info=True)
+                    continue
+                if not keep_going:
                     return False
 
         except Exception:
+            logger.warning("Lost the X11 connection of the file clipboard", exc_info=True)
             self._stop_event_processing()
             return False
 
@@ -394,6 +520,11 @@ class X11FileClipboard:
         if self._io_watch_id is not None:
             GLib.source_remove(self._io_watch_id)
             self._io_watch_id = None
+        if getattr(self, "_expiry_id", None) is not None:
+            GLib.source_remove(self._expiry_id)
+            self._expiry_id = None
+        if getattr(self, "_transfers", None):
+            self._transfers.clear()
 
     def set_files(self, paths):
         """Take ownership of CLIPBOARD and publish the given files."""
@@ -417,7 +548,9 @@ class X11FileClipboard:
             return False
 
         self._paths = valid_paths
+        self._payloads = None
         self._timestamp = timestamp
+        self._ownership_lost = False
 
         self.window.set_selection_owner(
             self.clipboard,
@@ -444,14 +577,9 @@ class X11FileClipboard:
 
         try:
             while True:
-                received_event = self.display.next_event()
-
-                if received_event.type == X.SelectionRequest:
-                    self._handle_selection_request(
-                        received_event
-                    )
-
-                elif received_event.type == X.SelectionClear:
+                keep_going = self._dispatch_event(self.display.next_event())
+                self._expire_transfers()
+                if not keep_going or (self._ownership_lost and not self._transfers):
                     print("X11 clipboard ownership lost.")
                     return
 
