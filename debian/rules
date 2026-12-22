@@ -18,7 +18,7 @@ override_dh_auto_install:
 	install -d $(PY_DIR)
 
 	cp -a src/cinnamon_clipboard/. $(PY_DIR)/
-	find $(PY_DIR) -type d -name __pycache__ -prune -exec rm -rf {} +
+	find $(PY_DIR) -type d \( -name __pycache__ -o -name '.*_cache' \) -prune -exec rm -rf {} +
 	find $(PY_DIR) -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
 
 	printf '%s\n' '#!/bin/sh' 'exec python3 -m cinnamon_clipboard.app "$$@"' > $(PKG_DIR)/usr/bin/cinnamon-clipboard

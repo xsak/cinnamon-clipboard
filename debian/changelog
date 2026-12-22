@@ -1,3 +1,22 @@
+cinnamon-clipboard (1.4.0~beta2) noble; urgency=medium
+
+  Security and robustness fixes from code review (bridge 0.8):
+  * The bridge no longer broadcasts clipboard text on the session bus; the
+    app reads it only after its own checks, and the app accepts the bridge
+    only when Cinnamon itself provides it.
+  * The bridge limits reads, writes and typed keys: keys go only to the
+    named window and never while the screen is locked or Cinnamon holds the
+    keyboard.
+  * A password-manager hint that cannot be read, or is empty, counts as
+    secret.
+  * Large file lists paste in full on X11 and through Xwayland.
+  * The quick menu copies before it closes, which fixes copying on Wayland
+    without the bridge.
+  * Images whose files are missing no longer shorten the history.
+  * The package no longer contains lint caches.
+
+ -- Akos Keresztes <akos.keresztes@gmail.com>  Tue, 22 Dec 2026 12:49:56 +0100
+
 cinnamon-clipboard (1.4.0~beta1) noble; urgency=medium
 
   Added:

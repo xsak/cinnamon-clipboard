@@ -11,7 +11,21 @@
 - The clipboard code is split into a history store and one backend per session type (X11, Wayland). X11 sessions work as before.
 - The main window and the quick menu build their text previews from the start of a text only, and the quick menu searches each item once per typed key instead of four times. Long texts no longer slow down showing and searching the history.
 
+### Security
+- On Wayland, other programs running under your account can call the Cinnamon extension as well. The README section "What the extension allows" and the dialog that offers to turn it on now say so, and the extension and the app limit what such a call can do:
+  - The notice of a clipboard change no longer carries the copied text over the session bus. The app reads the text only after its checks: copies from password managers, from ignored applications and while recording is paused are never read.
+  - Keys are typed only into the window the app names, one sequence at a time, and never while the screen is locked or a Cinnamon menu, dialog or window switcher holds the keyboard. Keys still held are released when the extension stops.
+  - Reads and writes have size and time limits. A read gives up if the copying application sends nothing for 2 seconds, and fails if the clipboard has changed in the meantime. Images too large for the history are refused from their size, before they are decoded.
+  - The app uses the extension only when Cinnamon itself provides it, and exchanges files with it only through a private folder that belongs to you.
+- A password-manager hint that cannot be read, or is empty, now counts as secret, and the copy is not recorded. On Cinnamon 6.8's Wayland session, GTK 4 applications offer the hint empty.
+
 ### Fixed
+- Copied files whose paths add up to more than about 256 KB (a few thousand files) could not be pasted on X11 or through Xwayland, and one failed paste request stopped the copied files from pasting at all. Large lists are now sent in pieces, and a failed request no longer affects the others.
+- On Wayland without the Cinnamon extension, choosing an item in the quick menu moved it to the top but did not put it on the clipboard, because the menu closed first. It now copies before closing.
+- When history entries whose image file was missing were removed at startup, the history showed that many fewer items until the next restart. Older items now take their places.
+- An image whose save could not even be started stayed in the history, waiting to be saved. It is now removed with the "could not be saved" notification.
+- On Wayland, a global shortcut without Ctrl, Alt or Super (for example V alone) is no longer set up as a Cinnamon shortcut, where it would have taken over typing that key.
+- The `.deb` package no longer contains lint caches.
 - Windows of the installed app were named "app.py": dialogs without a title showed it, and the window class did not match the desktop file, so the panel could not tell the windows belong to the Cinnamon Clipboard launcher. They are now named Cinnamon Clipboard.
 
 ## [1.3.7] - 2026-12-21
