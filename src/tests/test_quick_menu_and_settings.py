@@ -120,6 +120,20 @@ class TestSettingsAndQuickMenu(unittest.TestCase):
         self.assertEqual(cm.paste_to_active_window.call_args.kwargs.get("item_type"), "text")
         menu.destroy()
 
+    def test_item_is_copied_before_the_menu_hides(self):
+        # Without the bridge, Wayland only lets a focused window set the clipboard.
+        cm = self._make_mock_clipboard_manager()
+        menu = QuickMenuWindow(cm)
+        menu.refresh_and_show()
+        order = []
+        cm.copy_item_to_system.side_effect = lambda item: order.append(("copy", menu.get_visible())) or True
+        cm.paste_to_active_window.side_effect = lambda **kw: order.append(("paste", menu.get_visible()))
+
+        menu._on_row_activated(menu.list_box, menu._get_visible_rows()[0])
+
+        self.assertEqual(order, [("copy", True), ("paste", False)])
+        menu.destroy()
+
     def test_auto_paste_targets_window_focused_before_menu_opened(self):
         cm = self._make_mock_clipboard_manager()
         cm.get_focused_window.return_value = 4242

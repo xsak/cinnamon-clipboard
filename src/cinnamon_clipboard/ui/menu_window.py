@@ -846,12 +846,13 @@ class QuickMenuWindow(Gtk.Window):
             logger.warning("[QuickMenu] Row activated but no item_data found.")
             return
 
-        # 1. Release the X11 grab and hide immediately and synchronously
-        self._release_grab()
-        self.hide()  # Hide the window immediately without leaving room for thread interruptions
-
-        # 2. Delegate the copy to the backend
+        # 1. Copy while the menu still has the focus: without the Cinnamon
+        # bridge, a Wayland app may only set the clipboard from a focused window.
         copied = self.clipboard_manager.copy_item_to_system(item)
+
+        # 2. Release the X11 grab and hide synchronously
+        self._release_grab()
+        self.hide()
 
         # 3. Paste automatically into the active window if configured
         if copied and self.clipboard_manager.settings.get("paste_on_select"):
