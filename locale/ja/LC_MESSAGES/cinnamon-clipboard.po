@@ -510,8 +510,8 @@ msgstr "Cinnamon 拡張機能が古くなっています。更新するには、
 msgid "Turn on the Cinnamon Clipboard extension?"
 msgstr "Cinnamon Clipboard の拡張機能を有効にしますか？"
 
-msgid "On Wayland, Cinnamon Clipboard needs a small Cinnamon extension to see what you copy, to paste for you and to open its menu at the mouse pointer. It has no icon and no settings; you can turn it off in System Settings → Extensions."
-msgstr "Wayland では、コピーした内容の取得、自動貼り付け、マウスポインターの位置でのメニュー表示のために、Cinnamon Clipboard は小さな Cinnamon 拡張機能を必要とします。アイコンや設定はありません。システム設定 → 拡張機能で無効にできます。"
+msgid "On Wayland, Cinnamon Clipboard needs a small Cinnamon extension to see what you copy, to paste for you and to open its menu at the mouse pointer. It has no icon and no settings; you can turn it off in System Settings → Extensions. Other programs running under your account can use it too, which gives them about the same access to the clipboard and the keyboard that every program has in an X11 session."
+msgstr "Wayland では、コピーした内容の取得、自動貼り付け、マウスポインターの位置でのメニュー表示のために、Cinnamon Clipboard は小さな Cinnamon 拡張機能を必要とします。アイコンや設定はありません。システム設定 → 拡張機能で無効にできます。 お使いのアカウントで動作する他のプログラムもこの拡張機能を利用できるため、X11 セッションですべてのプログラムが持つのとほぼ同じ、クリップボードとキーボードへのアクセスを得ます。"
 
 msgid "Not now"
 msgstr "後で"

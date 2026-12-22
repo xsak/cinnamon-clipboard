@@ -522,8 +522,8 @@ msgstr "La sua estensione di Cinnamon non è aggiornata. Esci e rientra nella se
 msgid "Turn on the Cinnamon Clipboard extension?"
 msgstr "Attivare l’estensione di Cinnamon Clipboard?"
 
-msgid "On Wayland, Cinnamon Clipboard needs a small Cinnamon extension to see what you copy, to paste for you and to open its menu at the mouse pointer. It has no icon and no settings; you can turn it off in System Settings → Extensions."
-msgstr "Su Wayland, Cinnamon Clipboard ha bisogno di una piccola estensione di Cinnamon per vedere cosa copi, incollare per te e aprire il suo menu al puntatore del mouse. Non ha icona né impostazioni; puoi disattivarla in Impostazioni di sistema → Estensioni."
+msgid "On Wayland, Cinnamon Clipboard needs a small Cinnamon extension to see what you copy, to paste for you and to open its menu at the mouse pointer. It has no icon and no settings; you can turn it off in System Settings → Extensions. Other programs running under your account can use it too, which gives them about the same access to the clipboard and the keyboard that every program has in an X11 session."
+msgstr "Su Wayland, Cinnamon Clipboard ha bisogno di una piccola estensione di Cinnamon per vedere cosa copi, incollare per te e aprire il suo menu al puntatore del mouse. Non ha icona né impostazioni; puoi disattivarla in Impostazioni di sistema → Estensioni. Anche altri programmi eseguiti con il tuo account possono usarla: così hanno più o meno lo stesso accesso agli appunti e alla tastiera che ogni programma ha in una sessione X11."
 
 msgid "Not now"
 msgstr "Non ora"

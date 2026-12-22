@@ -432,7 +432,10 @@ class ClipboardApp(Gtk.Application):
         dialog.format_secondary_text(_(
             "On Wayland, Cinnamon Clipboard needs a small Cinnamon extension to see what you "
             "copy, to paste for you and to open its menu at the mouse pointer. It has no icon "
-            "and no settings; you can turn it off in System Settings → Extensions."
+            "and no settings; you can turn it off in System Settings → Extensions. Other "
+            "programs running under your account can use it too, which gives them about the "
+            "same access to the clipboard and the keyboard that every program has in an X11 "
+            "session."
         ))
         dialog.add_button(_("Not now"), Gtk.ResponseType.CANCEL)
         dialog.add_button(_("Turn on"), Gtk.ResponseType.OK)

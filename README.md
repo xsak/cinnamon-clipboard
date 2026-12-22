@@ -194,6 +194,20 @@ Limitations:
 - Other Wayland compositors (GNOME, KDE Plasma, sway and others) are not supported.
 - Removing the package leaves the custom shortcut and the extension's entry in each user's settings. Delete the shortcut in **System Settings → Keyboard → Shortcuts → Custom Shortcuts**.
 
+### What the extension allows
+
+The extension offers its service on the session D-Bus, and that service is not limited to Cinnamon Clipboard: any program running under your account can call it. Such a program can read the clipboard, put something on it and type keys into the focused window. That is about the access every program has in an X11 session, and a program running as you can also read the history database directly.
+
+The extension and the app limit what such a call can do:
+
+- The notice of a clipboard change names only the formats and the window it came from, never the content.
+- Keys are typed only into the window the caller names. Typing stops, and any keys held are released, when another window gets the focus, the screen is locked or a Cinnamon menu, dialog or window switcher holds the keyboard.
+- Reads and writes have size and time limits, and a read fails if the clipboard has changed since the caller was notified.
+- Files pass only through a private folder, `$XDG_RUNTIME_DIR/cinnamon-clipboard-bridge`, which must belong to you; links are refused.
+- The app uses the bridge only when Cinnamon itself provides it, so another program cannot pose as the bridge and receive what the app copies.
+
+None of this keeps out a program that already runs under your account: it has other ways to reach your data. If you do not use Cinnamon Clipboard in a Wayland session, turn the extension off in **System Settings → Extensions**.
+
 ## Keyboard shortcuts
 
 The global keyboard shortcut can be configured from the application's preferences.
@@ -227,6 +241,8 @@ The application includes a privacy filter that checks for the `x-kde-passwordMan
 Users should not treat the privacy filter as a substitute for the security features of their password manager or operating system.
 
 Copies made in the applications listed under **Preferences → History and Privacy → Ignored applications** are never recorded. The list holds window class names (find one with `xprop WM_CLASS` and a click on the window) and comes pre-filled with common password managers: KeePassXC, KeePass 2, Bitwarden, 1Password, Enpass and Passwords and Keys (Seahorse). The pause button in the quick menu stops recording entirely until you click it again.
+
+In a Wayland session, see [What the extension allows](#what-the-extension-allows) for what other programs can do through the Cinnamon extension.
 
 Deleted history items are overwritten inside the database file (SQLite `secure_delete`), so they cannot be recovered from `history.db`.
 
