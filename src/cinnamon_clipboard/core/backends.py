@@ -5,6 +5,17 @@ import os
 
 logger = logging.getLogger(__name__)
 
+
+
+class ImageTooLarge(Exception):
+    """A clipboard image with more pixels than the history takes, found before decoding it."""
+
+    def __init__(self, width, height):
+        super().__init__(f"{width}x{height} image")
+        self.width = width
+        self.height = height
+
+
 # For testing: "x11" or "bridge" overrides the choice.
 OVERRIDE_VARIABLE = "CINNAMON_CLIPBOARD_BACKEND"
 

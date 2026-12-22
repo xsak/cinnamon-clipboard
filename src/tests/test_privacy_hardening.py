@@ -202,5 +202,41 @@ class TestIgnoredApps(unittest.TestCase):
         self.assertFalse(manager._is_from_ignored_app())
 
 
+class FakeHintClipboard:
+    """A Gtk.Clipboard with or without a password manager hint, readable or not."""
+
+    def __init__(self, offered, data=None):
+        self.offered = offered
+        self.data = data
+
+    def wait_for_contents(self, _target):
+        if self.data is None:
+            return None
+        return SimpleNamespace(get_data=lambda: self.data)
+
+    def wait_is_target_available(self, _target):
+        return self.offered
+
+
+class TestSecretHint(unittest.TestCase):
+    def is_secret(self, clipboard):
+        return X11Backend(clipboard=clipboard, file_clipboard=SimpleNamespace()).is_secret()
+
+    def test_hint_value_decides(self):
+        self.assertTrue(self.is_secret(FakeHintClipboard(True, b"secret")))
+        self.assertFalse(self.is_secret(FakeHintClipboard(True, b"public")))
+
+    def test_no_hint_is_not_secret(self):
+        self.assertFalse(self.is_secret(FakeHintClipboard(False)))
+
+    def test_empty_hint_counts_as_secret(self):
+        with self.assertLogs("cinnamon_clipboard.core.backend_x11", "INFO"):
+            self.assertTrue(self.is_secret(FakeHintClipboard(True, b"")))
+
+    def test_unreadable_hint_counts_as_secret(self):
+        with self.assertLogs("cinnamon_clipboard.core.backend_x11", "INFO"):
+            self.assertTrue(self.is_secret(FakeHintClipboard(True)))
+
+
 if __name__ == "__main__":
     unittest.main()

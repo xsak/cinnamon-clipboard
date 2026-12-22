@@ -124,16 +124,25 @@ class X11Backend:
         return self.clipboard.wait_is_image_available()
 
     def is_secret(self):
-        """Whether the owning application marks the content as secret."""
+        """Whether the owning application marks the content as secret.
+
+        A hint that is offered but cannot be read, or is empty, counts as secret:
+        better a copy not recorded than a password recorded.
+        """
         try:
             target = Gdk.Atom.intern("x-kde-passwordManagerHint", False)
             selection_data = self.clipboard.wait_for_contents(target)
             if not selection_data:
+                # Usually not offered; asked only now, as most copies have no hint.
+                if self.clipboard.wait_is_target_available(target):
+                    logger.info("Not recording a copy whose password manager hint cannot be read")
+                    return True
                 return False
-            data = selection_data.get_data()
-            if not data:
-                return False
-            return data.decode("utf-8", errors="ignore").strip().lower() == "secret"
+            value = (selection_data.get_data() or b"").decode("utf-8", errors="ignore").strip().lower()
+            if not value:
+                logger.info("Not recording a copy whose password manager hint is empty")
+                return True
+            return value == "secret"
         except Exception:
             return False
 
@@ -179,7 +188,8 @@ class X11Backend:
             return None
         return paths_from_file_list(selection_data.get_data(), max_files)
 
-    def read_image(self):
+    def read_image(self, max_pixels=None):
+        """The clipboard image, or None. GTK decodes it whole: max_pixels is checked later."""
         return self.clipboard.wait_for_image()
 
     def read_text(self):

@@ -39,13 +39,26 @@ def menu_command():
 
 
 def cinnamon_accelerator(shortcut):
-    """A GTK accelerator such as "<Ctrl><Alt>v" in the form Cinnamon stores, or None."""
+    """A GTK accelerator such as "<Ctrl><Alt>v" in the form Cinnamon stores, or None.
+
+    None also for a key that types a character without Ctrl, Alt, Super, Meta or
+    Hyper ("v", "<Shift>v", "space"): Cinnamon would take that key from all typing.
+    Keys that type nothing, such as F12, may stand alone.
+    """
+    gi.require_version("Gdk", "3.0")
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gtk
+    from gi.repository import Gdk, Gtk
 
     keyval, modifiers = Gtk.accelerator_parse(shortcut or "")
     if not keyval:
         return None
+    mask = Gdk.ModifierType
+    non_typing = (mask.CONTROL_MASK | mask.MOD1_MASK | mask.SUPER_MASK | mask.MOD4_MASK
+                  | mask.META_MASK | mask.HYPER_MASK)
+    if not int(modifiers) & int(non_typing):
+        char = Gdk.keyval_to_unicode(keyval)
+        if char and chr(char).isprintable():
+            return None
     return Gtk.accelerator_name(keyval, modifiers)
 
 

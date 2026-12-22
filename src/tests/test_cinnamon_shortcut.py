@@ -60,6 +60,21 @@ class TestCinnamonShortcut(unittest.TestCase):
         self.assertIsNone(cinnamon_accelerator("<Ctrl>"))
         self.assertIsNone(cinnamon_accelerator(""))
 
+    def test_key_that_types_needs_a_modifier(self):
+        for shortcut in ("v", "<Shift>v", "space", "<Shift>1"):
+            self.assertIsNone(cinnamon_accelerator(shortcut), shortcut)
+        self.assertEqual(cinnamon_accelerator("<Super>v"), "<Super>v")
+        self.assertEqual(cinnamon_accelerator("<Alt>v"), "<Alt>v")
+        # Keys that type nothing may stand alone.
+        self.assertEqual(cinnamon_accelerator("F12"), "F12")
+        self.assertEqual(cinnamon_accelerator("<Shift>F12"), "<Shift>F12")
+
+    def test_set_refuses_a_key_that_types(self):
+        shortcut, _list_settings, entry = make_shortcut()
+        with self.assertLogs("cinnamon_clipboard.core.cinnamon_keybinding", "WARNING"):
+            self.assertFalse(shortcut.set("v", command="cinnamon-clipboard --menu"))
+        self.assertNotIn("binding", entry.values)
+
     def test_set_adds_the_entry_and_keeps_the_others(self):
         shortcut, list_settings, entry = make_shortcut()
         self.assertTrue(shortcut.set("<Ctrl><Alt>v", command="cinnamon-clipboard --menu"))

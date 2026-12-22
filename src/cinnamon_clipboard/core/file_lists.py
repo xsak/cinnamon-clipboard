@@ -11,11 +11,16 @@ FILE_READ_ORDER = ("x-special/mate-copied-files", "x-special/gnome-copied-files"
 
 
 class TooManyFiles(Exception):
-    """A copied file list with more files than the history takes."""
+    """A copied file list with more files than the history takes.
 
-    def __init__(self, count):
-        super().__init__(f"{count} files")
+    at_least: the list was too long to read whole, and count files are only
+    the ones read.
+    """
+
+    def __init__(self, count, at_least=False):
+        super().__init__(f"{'at least ' if at_least else ''}{count} files")
         self.count = count
+        self.at_least = at_least
 
 
 def paths_from_file_list(data, max_files=None):

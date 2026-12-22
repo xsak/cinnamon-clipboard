@@ -64,7 +64,7 @@ class FakeBackend:
     def read_files(self, max_files=None):
         return paths_from_file_list(self.file_list, max_files)
 
-    def read_image(self):
+    def read_image(self, max_pixels=None):
         return self.pixbuf
 
     def read_text(self):

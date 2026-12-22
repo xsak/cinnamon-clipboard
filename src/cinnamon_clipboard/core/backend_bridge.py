@@ -1,10 +1,11 @@
 """The clipboard backend for Wayland sessions: the bridge extension inside Cinnamon.
 
-The bridge reports every clipboard change with its formats and text, reads other
-formats into files, sets text and images, and types the paste shortcut. Files are
-copied by an X11 program on Xwayland instead (X11FileClipboard): the bridge can offer
-only one format per copy, a file manager needs two, and Muffin hands an X11 copy on
-to Wayland windows with all its formats.
+The bridge reports every clipboard change with its formats and the source window,
+but not its content: the app decides first whether to record it, then has the bridge
+read the formats it needs into files. The bridge also sets text and images, and
+types the paste shortcut. Files are copied by an X11 program on Xwayland instead
+(X11FileClipboard): the bridge can offer only one format per copy, a file manager
+needs two, and Muffin hands an X11 copy on to Wayland windows with all its formats.
 
 Without the bridge the app still copies history items while one of its windows has
 the focus (GTK's clipboard), but records nothing and does not paste.
@@ -25,8 +26,19 @@ gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
-from .bridge import BridgeClient
-from .file_lists import FILE_READ_ORDER, FILE_TARGETS, paths_from_file_list
+from .backends import ImageTooLarge
+from .bridge import (
+    CLIPBOARD_CHANGED_ERROR,
+    FOCUS_CHANGED_ERROR,
+    BridgeClient,
+    remote_error,
+)
+from .file_lists import (
+    FILE_READ_ORDER,
+    FILE_TARGETS,
+    TooManyFiles,
+    paths_from_file_list,
+)
 from .terminals import window_class_names
 
 logger = logging.getLogger(__name__)
@@ -125,15 +137,31 @@ class BridgeBackend:
         return any(m in self._mimes for m in IMAGE_MIMES)
 
     def is_secret(self):
-        """Whether the owning application marks the content as secret."""
+        """Whether the owning application marks the content as secret.
+
+        A hint that is offered but cannot be read, or is empty, counts as secret:
+        better a copy not recorded than a password recorded. (A GTK 4 window on
+        Cinnamon 6.8's Wayland serves this format, which has no "/", empty to
+        every reader.)
+        """
         if SECRET_HINT not in self._mimes:
             return False
-        data = self._read_bytes(SECRET_HINT, 1024)
-        return bool(data) and data.decode("utf-8", errors="ignore").strip().lower() == "secret"
+        data, _truncated = self._read_bytes(SECRET_HINT, 1024)
+        value = data.decode("utf-8", errors="ignore").strip().lower() if data is not None else ""
+        if not value:
+            logger.info("Not recording a copy whose password manager hint cannot be read")
+            return True
+        return value == "secret"
 
     def source_app_names(self):
-        """Class names of the focused window: on Wayland the owner is not known."""
-        info = self._focused_info()
+        """Class names of the window that had the focus when the copy was made.
+
+        On Wayland the owner of the clipboard is not known, but only the focused
+        window can copy. Without that from the bridge: the focused window now.
+        """
+        info = self._latest.source if self._latest is not None else ()
+        if not info:
+            info = self._focused_info()
         if not info:
             return set()
         return window_class_names(name for name in (info[0], info[1], info[3]) if name)
@@ -142,61 +170,66 @@ class BridgeBackend:
         return any(m in self._mimes for m in FILE_TARGETS)
 
     def read_files(self, max_files=None):
-        """The local paths of the copied files that exist, or None (TooManyFiles over max_files)."""
+        """The local paths of the copied files that exist, or None.
+
+        Raises TooManyFiles over max_files, or for a list too long to read whole.
+        """
         for mime in FILE_READ_ORDER:
             if mime in self._mimes:
-                paths = paths_from_file_list(self._read_bytes(mime, MAX_FILE_LIST_BYTES), max_files)
+                data, truncated = self._read_bytes(mime, MAX_FILE_LIST_BYTES)
+                if truncated:
+                    raise TooManyFiles(data.count(b"file://"), at_least=True)
+                paths = paths_from_file_list(data, max_files)
                 if paths:
                     return paths
         return None
 
-    def read_image(self):
+    def read_image(self, max_pixels=None):
+        """The clipboard image, or None; raises ImageTooLarge over max_pixels before decoding it."""
         for mime in IMAGE_MIMES:
             if mime not in self._mimes:
                 continue
             for attempt in range(2):
                 if attempt:
                     time.sleep(IMAGE_RETRY_S)
-                pixbuf = self._read_pixbuf(mime)
+                pixbuf = self._read_pixbuf(mime, max_pixels)
                 if pixbuf is not None:
                     return pixbuf
             return None
         return None
 
     def read_text(self):
-        change = self._latest
-        if change is None:
-            return None
-        if change.status == "ok":
-            return change.text or None
-        if change.status != "truncated":
-            return None
-        # The signal carries only the start of a long text: read all of it.
-        mime = next((m for m in TEXT_MIMES if m in change.mimes), None)
+        mime = next((m for m in TEXT_MIMES if m in self._mimes), None)
         if mime is None:
             return None
-        path = self._read_to_file(mime, MAX_TEXT_BYTES)
+        path, truncated = self._read_to_file(mime, MAX_TEXT_BYTES)
         if path is None:
             return None
         try:
+            # The bridge may write past the limit before it stops: check before reading.
+            if truncated or path.stat().st_size > MAX_TEXT_BYTES:
+                logger.info("Not recording a text of more than %d bytes", MAX_TEXT_BYTES)
+                return None
             data = path.read_bytes()
         except OSError:
             return None
         finally:
             path.unlink(missing_ok=True)
-        if len(data) > MAX_TEXT_BYTES:
-            logger.info("Not recording a text of more than %d bytes", MAX_TEXT_BYTES)
-            return None
-        return data.decode("utf-8", errors="replace")
+        return data.decode("utf-8", errors="replace") or None
 
-    def _read_pixbuf(self, mime):
-        path = self._read_to_file(mime, MAX_IMAGE_BYTES)
+    def _read_pixbuf(self, mime, max_pixels=None):
+        path, truncated = self._read_to_file(mime, MAX_IMAGE_BYTES)
         if path is None:
             return None
         try:
-            if path.stat().st_size > MAX_IMAGE_BYTES:
+            if truncated or path.stat().st_size > MAX_IMAGE_BYTES:
                 logger.info("Not recording an image of more than %d bytes", MAX_IMAGE_BYTES)
                 return None
+            if max_pixels is not None:
+                # A small file can hold a huge image: check its size before decoding it.
+                image_format, width, height = GdkPixbuf.Pixbuf.get_file_info(str(path))
+                if image_format is not None and width * height > max_pixels:
+                    raise ImageTooLarge(width, height)
             return GdkPixbuf.Pixbuf.new_from_file(str(path))
         except (OSError, GLib.Error) as e:
             logger.debug("Could not read the clipboard image: %s", e)
@@ -205,29 +238,39 @@ class BridgeBackend:
             path.unlink(missing_ok=True)
 
     def _read_bytes(self, mime, max_bytes):
-        path = self._read_to_file(mime, max_bytes)
+        """(at most max_bytes of one format, whether there was more), or (None, False)."""
+        path, truncated = self._read_to_file(mime, max_bytes)
         if path is None:
-            return None
+            return None, False
         try:
             with path.open("rb") as f:
-                return f.read(max_bytes)
+                return f.read(max_bytes), truncated
         except OSError:
-            return None
+            return None, False
         finally:
             path.unlink(missing_ok=True)
 
     def _read_to_file(self, mime, max_bytes):
-        """Have the bridge save one format in its file folder; the path, or None."""
+        """Have the bridge save one format in its file folder.
+
+        Returns (path, truncated), where truncated means the format is larger than
+        max_bytes and the file holds only its start; (None, False) if it failed.
+        """
         if not self.available or not self.client.file_dir:
-            return None
+            return None, False
         name = self._file_name()
+        # The content the checks were made for, not whatever came since.
+        serial = self._latest.serial if self._latest is not None else 0
         try:
-            self.client.read_to_file(mime, name, max_bytes)
+            _size, truncated = self.client.read_to_file(mime, name, max_bytes, serial)
         except GLib.Error as e:
-            logger.debug("Could not read %s from the clipboard: %s", mime, e.message)
+            if remote_error(e) == CLIPBOARD_CHANGED_ERROR:
+                logger.debug("Not reading %s: the clipboard changed since it was checked", mime)
+            else:
+                logger.debug("Could not read %s from the clipboard: %s", mime, e.message)
             (Path(self.client.file_dir) / name).unlink(missing_ok=True)
-            return None
-        return Path(self.client.file_dir) / name
+            return None, False
+        return Path(self.client.file_dir) / name, bool(truncated)
 
     def _file_name(self):
         return f"app-{os.getpid()}-{next(self._names)}"
@@ -288,8 +331,8 @@ class BridgeBackend:
         return self._file_clipboard
 
     def _private_file(self):
-        directory = Path(self.client.file_dir)
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        directory = Path(self.client.file_dir)  # checked by BridgeClient
+        directory.mkdir(mode=0o700, exist_ok=True)
         return directory / self._file_name()
 
     def _gtk_set(self, set_on):
@@ -345,7 +388,8 @@ class BridgeBackend:
         """Type a paste shortcut in the target window once it has focus again.
 
         The same contract as X11Backend.paste, except that only held modifier keys
-        are waited for: the bridge cannot tell whether Enter is still held.
+        are waited for: the bridge cannot tell whether Enter is still held. The
+        bridge checks the focus again before each key it presses.
         """
         state = {"retries": 0}
 
@@ -354,24 +398,30 @@ class BridgeBackend:
             pointer = self.pointer()
             keys_held = pointer is not None and pointer[2] & HELD_MODIFIERS
             if keys_held or len(info) <= 5 or info[5] != target:
-                if state["retries"] < PASTE_RETRIES and self.available:
-                    state["retries"] += 1
-                    GLib.timeout_add(PASTE_RETRY_MS, try_paste)
-                else:
-                    logger.debug("Paste on select cancelled: focus did not return to the target "
-                                 "window, or a modifier key stayed held")
+                retry_or_give_up()
                 return False
             names = window_class_names(name for name in (info[0], info[1], info[3]) if name)
             shortcut = shortcut_for(names)
             logger.debug("Pasting with %s into window %s", shortcut, target)
             try:
-                self.client.send_keys(shortcut, 0)
+                self.client.send_keys(shortcut, 0, target)
             except GLib.Error as e:
+                if remote_error(e) == FOCUS_CHANGED_ERROR:
+                    retry_or_give_up()
+                    return False
                 logger.warning("Cannot type the paste shortcut %r (%s); using Ctrl+V", shortcut, e.message)
                 try:
-                    self.client.send_keys("<Ctrl>v", 0)
+                    self.client.send_keys("<Ctrl>v", 0, target)
                 except GLib.Error as e2:
                     logger.error("Failed to simulate paste: %s", e2.message)
             return False
+
+        def retry_or_give_up():
+            if state["retries"] < PASTE_RETRIES and self.available:
+                state["retries"] += 1
+                GLib.timeout_add(PASTE_RETRY_MS, try_paste)
+            else:
+                logger.debug("Paste on select cancelled: focus did not return to the target "
+                             "window, or a modifier key stayed held")
 
         GLib.timeout_add(PASTE_FIRST_TRY_MS, try_paste)

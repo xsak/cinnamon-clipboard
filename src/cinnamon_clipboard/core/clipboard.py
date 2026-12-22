@@ -16,6 +16,7 @@ gi.require_version("GLib", "2.0")
 from gi.repository import Gio, GLib
 
 from ..i18n import _
+from .backends import ImageTooLarge
 from .file_lists import TooManyFiles
 from .history import HistoryStore, scale_pixbuf
 from .settings import SettingsManager
@@ -183,7 +184,7 @@ class ClipboardManager:
                 signature = ("files-too-many", e.count)
                 if signature != self._last_content_signature:
                     self._last_content_signature = signature
-                    logger.info("Not recording a copy of %d files: over the limit", e.count)
+                    logger.info("Not recording a copy of %s: over the limit", e)
                     self._show_notification(
                         _("Cinnamon Clipboard"),
                         _("Too many files were copied to save them in the history."),
@@ -201,7 +202,11 @@ class ClipboardManager:
         # recorded: otherwise a repeated notification for the same image records
         # the text, and the next one records the image a second time.
         if self.settings.get("save_images"):
-            pixbuf = self.backend.read_image()
+            try:
+                pixbuf = self.backend.read_image(self.settings.get("max_image_pixels"))
+            except ImageTooLarge as e:
+                self._image_too_large(e.width, e.height)
+                return False
             if pixbuf:
                 self._process_image(pixbuf)
                 return False
@@ -237,14 +242,7 @@ class ClipboardManager:
 
         if w * h > self.settings.get("max_image_pixels"):
             # Checked before hashing, which reads every pixel.
-            signature = ("image-too-large", w, h)
-            if signature != self._last_content_signature:
-                self._last_content_signature = signature
-                logger.info("Not recording a %dx%d image: over the size limit", w, h)
-                self._show_notification(
-                    _("Cinnamon Clipboard"),
-                    _("The copied image is too large to save in the history."),
-                )
+            self._image_too_large(w, h)
             return
 
         img_hash = hashlib.sha256(pixbuf.get_pixels()).hexdigest()
@@ -255,6 +253,17 @@ class ClipboardManager:
         self._last_content_signature = signature
         self.change_count += 1
         self.store.add_image(pixbuf, img_hash, self._scale_pixbuf(pixbuf))
+
+    def _image_too_large(self, width, height):
+        """Notify once that an image over max_image_pixels is not recorded."""
+        signature = ("image-too-large", width, height)
+        if signature != self._last_content_signature:
+            self._last_content_signature = signature
+            logger.info("Not recording a %dx%d image: over the size limit", width, height)
+            self._show_notification(
+                _("Cinnamon Clipboard"),
+                _("The copied image is too large to save in the history."),
+            )
 
     def _scale_pixbuf(self, pixbuf, target_size=140):
         return scale_pixbuf(pixbuf, target_size)
@@ -332,8 +341,10 @@ class ClipboardManager:
 
     def set_files(self, file_paths):
         """Put the files that still exist on the clipboard; notify about missing ones."""
-        missing_paths = [path for path in file_paths if not os.path.exists(path)]
-        available_paths = [path for path in file_paths if os.path.exists(path)]
+        # Each path is looked up once: a long list may be on a slow or network drive.
+        available_paths, missing_paths = [], []
+        for path in file_paths:
+            (available_paths if os.path.exists(path) else missing_paths).append(path)
 
         if missing_paths:
             if available_paths:
