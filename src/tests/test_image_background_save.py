@@ -125,6 +125,21 @@ class TestImageBackgroundSave(unittest.TestCase):
         self.assertEqual(self.manager.notifications, ["The image could not be saved."])
         self.assertEqual(list(self.media_dir.iterdir()), [])
 
+    def test_thread_that_cannot_start_removes_the_item_and_is_not_waited_for(self):
+        del self.store._start_image_save  # the real one
+        later = []
+        with patch.object(history.GLib, "idle_add", side_effect=lambda fn, *args: later.append((fn, args))), \
+                patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread")):
+            self.copy_image(SavablePixbuf(b"one"))
+        self.assertEqual(len(self.manager.history), 1)
+        self.assertTrue(self.manager.wait_for_image_saves(timeout=0.05))  # nothing to join
+        with self.assertLogs("cinnamon_clipboard.core.history", "ERROR"):
+            for fn, args in later:
+                fn(*args)
+        self.assertEqual(self.manager.history, [])
+        self.assertEqual(self.manager.notifications, ["The image could not be saved."])
+        self.assertEqual(self.store._pending_image_saves, set())
+
     def test_failure_to_create_the_temporary_file_removes_the_item_and_notifies(self):
         self.copy_image(SavablePixbuf(b"one"))
 
@@ -183,6 +198,47 @@ class TestLoadHistoryWithMissingImages(unittest.TestCase):
 
         self.assertEqual([item["id"] for item in items], [2])
         self.assertEqual(deleted, [1])
+
+    def _store_with_db(self, tmp):
+        from cinnamon_clipboard.core.database import HistoryDatabase
+
+        store = make_manager().store
+        store.db = HistoryDatabase(db_path=os.path.join(tmp, "history.db"))
+        store.max_history = 3
+        return store
+
+    def test_older_items_fill_the_places_of_dropped_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = self._store_with_db(tmp)
+            for i in range(5):
+                store.db.add_item("text", f"text {i}", f"text {i}")
+            # The two newest entries are images whose files were never written.
+            store.db.add_item("image", "", "", data_path=os.path.join(tmp, "a.png"))
+            store.db.add_item("image", "", "", data_path=os.path.join(tmp, "b.png"))
+            store.db.add_item("text", "pinned", "pinned")
+            store.db.toggle_pin(store.db.load_history(limit=1)[0]["id"], True)
+
+            with self.assertLogs("cinnamon_clipboard.core.history", "WARNING"):
+                items = store._load_history_from_db()
+
+            self.assertEqual([item["data"] for item in items], ["pinned", "text 4", "text 3", "text 2"])
+            self.assertEqual(len(store.db.load_history(limit=100)), 6)
+
+    def test_an_entry_that_cannot_be_deleted_is_still_left_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = self._store_with_db(tmp)
+            for i in range(4):
+                store.db.add_item("text", f"text {i}", f"text {i}")
+            store.db.add_item("image", "", "", data_path=os.path.join(tmp, "a.png"))
+
+            def fail(item_id):
+                raise OSError("database is locked")
+
+            store.db.delete_item = fail
+            with self.assertLogs("cinnamon_clipboard.core.history", "WARNING"):
+                items = store._load_history_from_db()
+
+            self.assertEqual([item["data"] for item in items], ["text 3", "text 2", "text 1"])
 
 if __name__ == "__main__":
     unittest.main()

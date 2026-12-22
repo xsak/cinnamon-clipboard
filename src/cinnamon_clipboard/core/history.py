@@ -163,9 +163,40 @@ class HistoryStore:
         if media_dir.exists():
             shutil.rmtree(media_dir)
 
+    def _load_valid_items(self):
+        """Load up to max_history unpinned items whose image files still exist.
+
+        An image entry whose file is missing was never finished, for example
+        because the app was stopped while writing it, and is deleted. The
+        history is then fetched again, so the next older items take the
+        places of the deleted ones.
+        """
+        deleted, undeletable = set(), set()
+        while True:
+            # Entries that could not be deleted come back: fetch extra rows for them.
+            items = [item for item in self.db.load_history(limit=self.max_history + len(undeletable))
+                     if item["id"] not in undeletable]
+            missing = [item for item in items
+                       if item.get("type") == "image" and item.get("data_path")
+                       and not os.path.exists(item["data_path"])]
+            if not missing:
+                return items
+            logger.warning("Removing %d history image(s) whose file is missing", len(missing))
+            for item in missing:
+                if item["id"] in deleted:
+                    # It came back after being deleted: do not try again.
+                    undeletable.add(item["id"])
+                    continue
+                try:
+                    self.db.delete_item(item["id"])
+                    deleted.add(item["id"])
+                except Exception:
+                    logger.exception("Could not remove the history entry")
+                    undeletable.add(item["id"])
+
     def _load_history_from_db(self):
         """Load the history saved in SQLite and rebuild what the interface needs to show it."""
-        raw_items = self.db.load_history(limit=self.max_history)
+        raw_items = self._load_valid_items()
         processed_items = []
 
         for item in raw_items:
@@ -173,15 +204,6 @@ class HistoryStore:
 
             if item_type == "image":
                 data_path = item.get("data_path")
-                if data_path and not os.path.exists(data_path):
-                    # Its image was never finished, for example because the
-                    # app was stopped while writing it: drop the broken entry.
-                    logger.warning("Removing a history image whose file is missing")
-                    try:
-                        self.db.delete_item(item["id"])
-                    except Exception:
-                        logger.exception("Could not remove the history entry")
-                    continue
                 if data_path:
                     try:
                         pixbuf = GdkPixbuf.Pixbuf.new_from_file(data_path)
@@ -330,8 +352,14 @@ class HistoryStore:
             name="image-save",
         )
         self._image_save_threads = [t for t in self._image_save_threads if t.is_alive()]
+        try:
+            thread.start()
+        except RuntimeError as e:  # no thread can be started now
+            # Finished the way a failed save is, once the caller is done.
+            GLib.idle_add(self._on_image_saved, path, e)
+            return
+        # Only started threads: wait_for_image_saves() cannot join any other.
         self._image_save_threads.append(thread)
-        thread.start()
 
     def wait_for_image_saves(self, timeout=30.0):
         """Wait until the images being written in the background are saved.
