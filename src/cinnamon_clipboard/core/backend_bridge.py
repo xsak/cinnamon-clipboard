@@ -11,6 +11,7 @@ Without the bridge the app still copies history items while one of its windows h
 the focus (GTK's clipboard), but records nothing and does not paste.
 """
 
+import copy
 import itertools
 import logging
 import os
@@ -82,6 +83,9 @@ class BridgeBackend:
     """
 
     kind = "bridge"
+    # Reads wait for the application that owns the clipboard: ClipboardManager
+    # makes them in a thread, on a pinned() copy.
+    reads_in_background = True
 
     def __init__(self, client=None, file_clipboard_factory=default_file_clipboard, gtk_clipboard=None):
         self.client = client if client is not None else BridgeClient()
@@ -113,6 +117,17 @@ class BridgeBackend:
     @property
     def _mimes(self):
         return self._latest.mimes if self._latest is not None else ()
+
+    def pinned(self):
+        """A copy that checks and reads only the change reported last, for a reader thread.
+
+        Later changes still reach this backend but not the copy, so a run that has
+        checked the password hint and the source window then reads that same
+        content: the bridge refuses a read once the clipboard has changed (serial).
+        The copy shares the client, which can be called from any thread; it is
+        used only to read.
+        """
+        return copy.copy(self)
 
     def change_is_own(self):
         """Whether the last change was a copy of a history item made by this backend."""

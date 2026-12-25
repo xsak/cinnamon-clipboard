@@ -8,6 +8,7 @@ this class.
 import hashlib
 import logging
 import os
+import threading
 
 import gi
 
@@ -55,6 +56,9 @@ class ClipboardManager:
         self._debounce_timer_id = None
         self._last_content_signature = None
         self.is_self_copying = False
+        # Counts clipboard changes: a background read finds content for one of them.
+        self._read_generation = 0
+        self._read_thread = None
 
     @staticmethod
     def clean_persistent_storage():
@@ -156,6 +160,8 @@ class ClipboardManager:
 
     def _process_clipboard_content(self):
         self._debounce_timer_id = None
+        # Whatever a read still running finds is out of date now.
+        self._read_generation += 1
 
         # A change made by copying an item from the history is not recorded again.
         own = self.backend.change_is_own()
@@ -170,73 +176,146 @@ class ClipboardManager:
 
         if not self.settings.get("enable_history"):
             return False
-        if self.backend.is_secret():
-            return False
-        if self._is_from_ignored_app():
-            return False
 
-        if self.backend.offers_files():
-            if not self.settings.get("save_files"):
-                return False
+        options = self._read_options()
+        if getattr(self.backend, "reads_in_background", False):
+            self._read_in_background(self.backend.pinned(), options, self._read_generation)
+        else:
+            self._record(self._read_content(self.backend, options))
+        return False
+
+    def _read_options(self):
+        """The settings a read needs, taken on the main thread."""
+        get = self.settings.get
+        return {
+            "ignored_apps": {name.lower() for name in get("ignored_apps") or []},
+            "save_files": get("save_files"),
+            "max_files": get("max_files"),
+            "save_images": get("save_images"),
+            "max_image_pixels": get("max_image_pixels"),
+            "max_text_length": get("max_text_length"),
+        }
+
+    def _read_in_background(self, reader, options, generation):
+        """Read the clipboard in a thread, then record it on the main thread.
+
+        On Wayland every read is a D-Bus call that waits for the application that
+        owns the clipboard: up to seconds for a slow or hung one, or for this app
+        itself when it owns the clipboard through GTK. The main loop stays free
+        meanwhile. reader is fixed to one change, so every check and read of one
+        run is about the same content.
+        """
+        def run():
             try:
-                paths = self.backend.read_files(self.settings.get("max_files"))
+                content = self._read_content(reader, options)
+            except Exception:  # a failed read must not stop recording
+                logger.exception("Reading the clipboard failed")
+                content = None
+            GLib.idle_add(self._finish_background_read, generation, content)
+
+        thread = threading.Thread(target=run, name="clipboard-read", daemon=True)
+        self._read_thread = thread
+        thread.start()
+
+    def _finish_background_read(self, generation, content):
+        if generation != self._read_generation:
+            logger.debug("Dropping a clipboard read: the clipboard has changed since")
+        elif self.settings.get("enable_history"):  # not paused meanwhile
+            self._record(content)
+        return False
+
+    def _read_content(self, backend, options):
+        """Read what is to be recorded from backend; also runs outside the main thread.
+
+        Returns None (nothing to record) or a tuple whose first value is the kind:
+        ("files", paths), ("files-too-many", count, description), ("image", pixbuf,
+        hash), ("image-too-large", width, height), ("text", text) or
+        ("text-too-large", hash, length).
+        """
+        if backend.is_secret():
+            return None
+        if self._is_from_ignored_app(backend, options["ignored_apps"]):
+            return None
+
+        if backend.offers_files():
+            if not options["save_files"]:
+                return None
+            try:
+                paths = backend.read_files(options["max_files"])
             except TooManyFiles as e:
-                signature = ("files-too-many", e.count)
-                if signature != self._last_content_signature:
-                    self._last_content_signature = signature
-                    logger.info("Not recording a copy of %s: over the limit", e)
-                    self._show_notification(
-                        _("Cinnamon Clipboard"),
-                        _("Too many files were copied to save them in the history."),
-                    )
-                return False
+                return ("files-too-many", e.count, str(e))
             if paths:
-                signature = ("files", tuple(sorted(paths)))
-                if signature != self._last_content_signature:
-                    self._last_content_signature = signature
-                    self.change_count += 1
-                    self.store.add_files(paths)
-                return False
+                return ("files", list(paths))
 
         # When the clipboard holds an image, its text form (if any) is never
         # recorded: otherwise a repeated notification for the same image records
         # the text, and the next one records the image a second time.
-        if self.settings.get("save_images"):
+        if options["save_images"]:
             try:
-                pixbuf = self.backend.read_image(self.settings.get("max_image_pixels"))
+                pixbuf = backend.read_image(options["max_image_pixels"])
             except ImageTooLarge as e:
-                self._image_too_large(e.width, e.height)
-                return False
+                return ("image-too-large", e.width, e.height)
             if pixbuf:
-                self._process_image(pixbuf)
-                return False
+                w, h = pixbuf.get_width(), pixbuf.get_height()
+                if w * h > options["max_image_pixels"]:
+                    # Checked before hashing, which reads every pixel.
+                    return ("image-too-large", w, h)
+                return ("image", pixbuf, hashlib.sha256(pixbuf.get_pixels()).hexdigest())
 
-        text = self.backend.read_text()
-        if text and len(text) > self.settings.get("max_text_length"):
+        text = backend.read_text()
+        if text and len(text) > options["max_text_length"]:
             # Hash instead of keeping a second copy of a very large text.
-            signature = (
-                "text-too-large",
-                hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest(),
-            )
+            return ("text-too-large", hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest(),
+                    len(text))
+        if text and text.strip():
+            return ("text", text)
+        return None
+
+    def _record(self, content):
+        """Main thread: add what _read_content found to the history, or tell the user why not."""
+        if content is None:
+            return
+        kind = content[0]
+        if kind == "files-too-many":
+            _kind, count, description = content
+            signature = ("files-too-many", count)
             if signature != self._last_content_signature:
                 self._last_content_signature = signature
-                logger.info("Not recording a text of %d characters: over the size limit", len(text))
+                logger.info("Not recording a copy of %s: over the limit", description)
+                self._show_notification(
+                    _("Cinnamon Clipboard"),
+                    _("Too many files were copied to save them in the history."),
+                )
+        elif kind == "files":
+            paths = content[1]
+            signature = ("files", tuple(sorted(paths)))
+            if signature != self._last_content_signature:
+                self._last_content_signature = signature
+                self.change_count += 1
+                self.store.add_files(paths)
+        elif kind == "image-too-large":
+            self._image_too_large(content[1], content[2])
+        elif kind == "image":
+            self._process_image(content[1], content[2])
+        elif kind == "text-too-large":
+            _kind, digest, length = content
+            signature = ("text-too-large", digest)
+            if signature != self._last_content_signature:
+                self._last_content_signature = signature
+                logger.info("Not recording a text of %d characters: over the size limit", length)
                 self._show_notification(
                     _("Cinnamon Clipboard"),
                     _("The copied text is too large to save in the history."),
                 )
-            return False
-
-        if text and text.strip():
+        elif kind == "text":
+            text = content[1]
             signature = ("text", text.strip())
             if signature != self._last_content_signature:
                 self._last_content_signature = signature
                 self.change_count += 1
                 self.store.add_text(text)
 
-        return False
-
-    def _process_image(self, pixbuf):
+    def _process_image(self, pixbuf, img_hash=None):
         """Record a clipboard image unless it is the last recorded item or over the size limit."""
         w, h = pixbuf.get_width(), pixbuf.get_height()
 
@@ -245,7 +324,8 @@ class ClipboardManager:
             self._image_too_large(w, h)
             return
 
-        img_hash = hashlib.sha256(pixbuf.get_pixels()).hexdigest()
+        if img_hash is None:
+            img_hash = hashlib.sha256(pixbuf.get_pixels()).hexdigest()
         signature = ("image", w, h, img_hash)
         if signature == self._last_content_signature:
             return
@@ -268,12 +348,14 @@ class ClipboardManager:
     def _scale_pixbuf(self, pixbuf, target_size=140):
         return scale_pixbuf(pixbuf, target_size)
 
-    def _is_from_ignored_app(self):
+    def _is_from_ignored_app(self, backend=None, ignored=None):
         """Whether the new clipboard content comes from an application on the ignore list."""
-        ignored = {name.lower() for name in self.settings.get("ignored_apps") or []}
+        if ignored is None:
+            ignored = {name.lower() for name in self.settings.get("ignored_apps") or []}
         if not ignored:
             return False
-        return bool(self.backend.source_app_names() & ignored)
+        backend = self.backend if backend is None else backend
+        return bool(backend.source_app_names() & ignored)
 
     # ---- history changes ---------------------------------------------------------
 

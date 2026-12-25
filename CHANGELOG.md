@@ -25,6 +25,7 @@
 - When history entries whose image file was missing were removed at startup, the history showed that many fewer items until the next restart. Older items now take their places.
 - An image whose save could not even be started stayed in the history, waiting to be saved. It is now removed with the "could not be saved" notification.
 - On Wayland, a global shortcut without Ctrl, Alt or Super (for example V alone) is no longer set up as a Cinnamon shortcut, where it would have taken over typing that key.
+- On Wayland, the app no longer freezes while it reads a copy. Before, the quick menu and the windows stopped responding until the copying application answered: up to 2 seconds for one that hangs, longer for a large image, and every time the app had to copy through GTK itself without the extension's help. The app now reads in the background and records the copy when the read is done.
 - The `.deb` package no longer contains lint caches.
 - Windows of the installed app were named "app.py": dialogs without a title showed it, and the window class did not match the desktop file, so the panel could not tell the windows belong to the Cinnamon Clipboard launcher. They are now named Cinnamon Clipboard.
 

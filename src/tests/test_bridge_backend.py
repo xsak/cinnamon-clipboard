@@ -7,6 +7,7 @@ except ImportError:  # run without -t, so this module is not part of a package
 
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -683,6 +684,17 @@ class TestManagerOnWayland(BridgeTestCase):
             self.client.formats = {"text/plain": text.encode()}
         self.client.emit(**change)
         self.manager._process_clipboard_content()
+        self.finish_reads()
+
+    def finish_reads(self):
+        """Wait for the background read, then run what it left for the main loop."""
+        thread = self.manager._read_thread
+        if thread is not None:
+            thread.join(5)
+            self.assertFalse(thread.is_alive())
+        context = GLib.MainContext.default()
+        while context.pending():
+            context.iteration(False)
 
     def use_settings(self, **changes):
         values = {**SettingsManager.DEFAULTS, "history_mode": "temporary", "max_history": 100, **changes}
@@ -717,6 +729,107 @@ class TestManagerOnWayland(BridgeTestCase):
         self.process(text="pw", source=["KeePassXC", "keepassxc", "wayland", "org.keepassxc.KeePassXC", "t", "7"])
         self.assertEqual(self.texts(), [])
         self.assertEqual(self.text_reads(), [])
+
+    def test_reads_run_outside_the_main_thread(self):
+        threads = []
+        read = self.client.read_to_file
+
+        def recording_read(*args, **kwargs):
+            threads.append(threading.current_thread())
+            return read(*args, **kwargs)
+        self.client.read_to_file = recording_read
+        self.process(text="hello")
+        self.assertEqual(self.texts(), ["hello"])
+        self.assertTrue(threads)
+        self.assertNotIn(threading.main_thread(), threads)
+
+    def test_main_loop_is_free_while_a_read_waits(self):
+        started, release = threading.Event(), threading.Event()
+        read = self.client.read_to_file
+
+        def slow_read(*args, **kwargs):
+            started.set()
+            release.wait(5)
+            return read(*args, **kwargs)
+        self.client.read_to_file = slow_read
+        self.client.formats = {"text/plain": b"slow"}
+        self.client.emit()
+        self.manager._process_clipboard_content()  # returns before the read is done
+        self.assertTrue(started.wait(5))
+        self.assertEqual(self.texts(), [])
+        release.set()
+        self.finish_reads()
+        self.assertEqual(self.texts(), ["slow"])
+
+    def test_result_of_an_older_change_is_dropped(self):
+        started, release = threading.Event(), threading.Event()
+        read = self.client.read_to_file
+
+        def slow_read(*args, **kwargs):
+            started.set()
+            release.wait(5)
+            return read(*args, **kwargs)
+        self.client.read_to_file = slow_read
+        self.client.formats = {"text/plain": b"old"}
+        self.client.emit(serial=1)
+        self.manager._process_clipboard_content()
+        self.assertTrue(started.wait(5))
+        old_thread = self.manager._read_thread
+        self.client.read_to_file = read
+        self.process(text="new", serial=2)
+        release.set()
+        old_thread.join(5)
+        self.finish_reads()
+        self.assertEqual(self.texts(), ["new"])
+
+    def test_a_run_reads_the_change_it_checked(self):
+        """A change that arrives during a read does not move that read to the new content."""
+        started, release = threading.Event(), threading.Event()
+        read = self.client.read_to_file
+
+        def slow_read(*args, **kwargs):
+            started.set()
+            release.wait(5)
+            return read(*args, **kwargs)
+        self.client.read_to_file = slow_read
+        self.client.formats = {"text/plain": b"x", "text/plain;charset=utf-8": b"x"}
+        self.client.emit(mimes=["text/plain"], serial=1)
+        self.manager._process_clipboard_content()
+        self.assertTrue(started.wait(5))
+        self.client.emit(mimes=["text/plain;charset=utf-8"], serial=2)  # newer, not yet processed
+        release.set()
+        self.manager._read_thread.join(5)
+        self.assertEqual(self.client.serials, [1])
+        self.assertEqual([c[1] for c in self.client.calls if c[0] == "ReadToFile"], ["text/plain"])
+
+    def test_pausing_during_a_read_records_nothing(self):
+        started, release = threading.Event(), threading.Event()
+        read = self.client.read_to_file
+
+        def slow_read(*args, **kwargs):
+            started.set()
+            release.wait(5)
+            return read(*args, **kwargs)
+        self.client.read_to_file = slow_read
+        self.client.formats = {"text/plain": b"later"}
+        self.client.emit()
+        self.manager._process_clipboard_content()
+        self.assertTrue(started.wait(5))
+        self.use_settings(enable_history=False)
+        release.set()
+        self.finish_reads()
+        self.assertEqual(self.texts(), [])
+
+    def test_a_failing_read_does_not_stop_recording(self):
+        def broken_read(*_args, **_kwargs):
+            raise RuntimeError("boom")
+        read = self.client.read_to_file
+        self.client.read_to_file = broken_read
+        with self.assertLogs("cinnamon_clipboard.core.clipboard", "ERROR"):
+            self.process(text="lost")
+        self.client.read_to_file = read
+        self.process(text="kept", serial=2)
+        self.assertEqual(self.texts(), ["kept"])
 
     def test_huge_image_is_reported_once(self):
         self.client.formats = {"image/png": png_bytes(40, 30)}
